@@ -11,8 +11,9 @@ is "completed" or "failed".
 - films: one agent, "Dora · Films". Final output is
   {"verdicts": [{imdb_id, ...the same fields}]}, one per candidate.
 
-Both agents read the person's shelves through the MCP tools
-(app/mcp_server.py, services/taste.py).
+Both agents get the person's shelf in the run input (taste profile, past
+verdicts, and per candidate what they own by the same creator or on the same
+subjects; services/taste.py), so a run is one model call with no tools.
 - list: Film List Parser. Final output is {"items": [...], "ignored": [...]}
   (see services/film_list.py).
 
@@ -227,8 +228,21 @@ def empty_shelf_verdict(media: str) -> dict:
 
 # ── Books ────────────────────────────────────────────────────────────────────
 
-def build_book_input(user_id: str, candidate: dict) -> str:
-    return f"USER_ID: {user_id}\n\nCANDIDATE_BOOK: {json.dumps(candidate, ensure_ascii=False)}"
+def _dump(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _context_input(context: dict) -> str:
+    """The person's shelf, as the run input carries it (see taste.run_context)."""
+    return (
+        f"TASTE_PROFILE: {_dump(context['taste_profile'])}\n\n"
+        f"PAST_VERDICTS: {_dump(context['past_verdicts'])}"
+    )
+
+
+def build_book_input(context: dict, candidate: dict) -> str:
+    """candidate carries its own on_your_shelf (taste.shelf_matches)."""
+    return f"{_context_input(context)}\n\nCANDIDATE_BOOK: {_dump(candidate)}"
 
 
 def parse_book_verdict(text: str | None, titles: set[str]) -> dict | None:
@@ -240,8 +254,9 @@ def parse_book_verdict(text: str | None, titles: set[str]) -> dict | None:
 
 # ── Films ────────────────────────────────────────────────────────────────────
 
-def build_film_input(user_id: str, candidates: list[dict]) -> str:
-    return f"USER_ID: {user_id}\n\nCANDIDATE_FILMS: {json.dumps(candidates, ensure_ascii=False)}"
+def build_film_input(context: dict, candidates: list[dict]) -> str:
+    """Each candidate carries its own on_your_shelf (taste.shelf_matches)."""
+    return f"{_context_input(context)}\n\nCANDIDATE_FILMS: {_dump(candidates)}"
 
 
 def parse_film_verdicts(text: str | None, imdb_ids: list[str], titles: set[str]) -> dict[str, dict] | None:

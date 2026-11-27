@@ -94,8 +94,10 @@ async def ask(session: AsyncSession, user_id: uuid.UUID, candidate: dict) -> dic
     isbn13 = to_isbn13(candidate.get("isbn"))
     if isbn13 and any(isbn13 in i["_isbns"] for i in items):
         facts["already_on_shelf"] = True
+    facts["on_your_shelf"] = taste.shelf_matches(items, facts.get("authors") or [], facts.get("subjects") or [])
+    context = await taste.run_context(session, user_id, dora.BOOKS, items)
     _sweep()
-    run_id = await dora.trigger(dora.BOOKS, dora.build_book_input(str(user_id), facts))
+    run_id = await dora.trigger(dora.BOOKS, dora.build_book_input(context, facts))
     _runs[run_id] = Run(user_id=user_id, library_sig=sig, item_key=key, title=candidate["title"])
     return {"run_id": run_id}
 

@@ -1,8 +1,9 @@
 """
 What Ask Dora knows about a person, computed here rather than by the agent:
 a taste profile per shelf (books or films), library search, and Dora's past
-verdicts with what happened next. Served to the FlowStudio agents as MCP
-tools (app/mcp_server.py); the agent reads the result and decides.
+verdicts with what happened next. Sent to the FlowStudio agents in the run
+input (run_context, shelf_matches) and also served as MCP tools
+(app/mcp_server.py); the agent reads it and decides.
 
 Signals, strongest first: diary logs (enjoyment 1-10 and its six criteria,
 rereads), notes, pins, status. An item's weight in the tallies below is its
@@ -300,3 +301,60 @@ async def remember(session: AsyncSession, user_id: UUID, media: str, item_key: s
         constraint="uq_dora_verdicts_item",
         set_={"library_sig": sig, "verdict": verdict, "created_at": datetime.utcnow()},
     ))
+
+
+# ── Context for one run ──────────────────────────────────────────────────────
+# Everything the agent used to fetch with its three MCP tools, computed here
+# and sent in the run input instead: one model call, no tool round trip.
+
+
+# Catalogue subjects that say nothing about a book's kind.
+GENERIC_TAGS = {
+    "fiction", "general", "literature", "novel", "novels", "fiction, general", "english fiction",
+    "american fiction", "open library staff picks", "accessible book", "protected daisy",
+    "in library", "large type books", "lending library", "long now manual for civilization",
+}
+
+
+def _surname(name: str) -> str:
+    return name.replace(",", " ").split()[-1] if name.strip() else ""
+
+
+def shelf_matches(items: list[dict], by: list[str], tags: list[str], limit: int = 6) -> dict:
+    """What the person owns that bears on one candidate: everything by the
+    same author/director (by surname, as search_user_library was asked), and
+    the items sharing the most subjects/genres with it. Subjects nearly every
+    item has ("Fiction") are left out of the overlap: they say nothing."""
+    same, seen = [], set()
+    for name in by[:2]:
+        for hit in search(items, _surname(name), limit=limit):
+            if hit["title"] not in seen:
+                seen.add(hit["title"])
+                same.append(hit)
+
+    common = Counter(t.lower() for i in items for t in dict.fromkeys(i["tags"]))
+    too_common = max(3, len(items) // 4)
+    wanted = {t.lower() for t in tags if 0 < common[t.lower()] <= too_common} - GENERIC_TAGS
+    scored = []
+    for item in items:
+        if item["title"] in seen:
+            continue
+        shared = [t for t in item["tags"] if t.lower() in wanted]
+        if shared:
+            scored.append((len(shared), _weight(item), item, shared))
+    scored.sort(key=lambda s: (-s[0], -s[1]))
+    similar = [
+        _brief(i) | {"shared": shared[:4]} | ({"note": i["note"][:160]} if i["note"] else {})
+        for _, _, i, shared in scored[:limit]
+    ]
+    return {"same_creator": same[:limit], "similar": similar}
+
+
+async def run_context(session: AsyncSession, user_id: UUID, media: Media, items: list[dict]) -> dict:
+    """The taste profile and past verdicts for one shelf, as the MCP tools
+    get_taste_profile and get_past_verdicts return them."""
+    other = await items_for(session, user_id, "books" if media == "films" else "films")
+    return {
+        "taste_profile": profile(items, media, other),
+        "past_verdicts": await past_verdicts(session, user_id, media, items),
+    }

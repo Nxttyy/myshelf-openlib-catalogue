@@ -4,7 +4,7 @@ Ask Dora for films: does a film you don't own yet fit your taste?
 ask() answers what it can at once (an empty film shelf, verdicts cached
 while the shelf is unchanged, including its ratings) and fires FlowStudio
 runs for the rest, up to FILMS_PER_RUN candidates each, so "ask all" on a
-long list reads the user's shelves once per run instead of once per film. poll() checks one run and caches
+long list sends the user's shelf once per run instead of once per film. poll() checks one run and caches
 what it answered.
 
 Runs are remembered in memory (who asked, about what, against which
@@ -75,11 +75,16 @@ async def ask(session: AsyncSession, user_id: uuid.UUID, imdb_ids: list[str]) ->
         except (omdb.OmdbNotFound, omdb.OmdbUnavailable):
             failed.append(imdb_id)
 
+    for c in candidates:
+        c["on_your_shelf"] = taste.shelf_matches(
+            items, (c.get("director") or "").split(","), (c.get("genre") or "").split(", "),
+        )
+    context = await taste.run_context(session, user_id, dora.FILMS, items) if candidates else None
     _sweep()
     runs = []
     for at in range(0, len(candidates), FILMS_PER_RUN):
         batch = candidates[at : at + FILMS_PER_RUN]
-        run_id = await dora.trigger(dora.FILMS, dora.build_film_input(str(user_id), batch))
+        run_id = await dora.trigger(dora.FILMS, dora.build_film_input(context, batch))
         _runs[run_id] = Run(
             user_id=user_id, library_sig=sig, imdb_ids=[c["imdb_id"] for c in batch],
             titles={c["imdb_id"]: c["title"] for c in batch},

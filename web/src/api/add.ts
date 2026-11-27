@@ -79,6 +79,12 @@ export type Verdict = {
   predicted_enjoyment?: number | null; confidence?: 'low' | 'medium' | 'high' | null
   familiarity_to_taste: number; adventure_in_the_right_direction: number
 }
+/** Ask Dora polling: a verdict is one model call (a few seconds), so check
+    soon and often. Each check is a cheap GET; about 2 minutes in all. */
+export const DORA_FIRST_POLL_MS = 1500
+export const DORA_POLL_MS = 500
+export const DORA_POLL_LIMIT = 240
+
 export type AskCandidate = { title: string; authors: string[]; isbn: string | null; context: string | null }
 
 /** Ask about one book: answered at once when cached, else poll the run. */
@@ -86,8 +92,8 @@ export async function askDora(c: AskCandidate, signal: AbortSignal): Promise<Ver
   const started = await api.post<{ run_id?: string; verdict?: Verdict }>('/dora/ask', c)
   if (started.verdict) return started.verdict
   const run_id = started.run_id!
-  for (let n = 0; n < 80; n++) {
-    await new Promise((r) => setTimeout(r, n === 0 ? 1000 : 1500))
+  for (let n = 0; n < DORA_POLL_LIMIT; n++) {
+    await new Promise((r) => setTimeout(r, n === 0 ? DORA_FIRST_POLL_MS : DORA_POLL_MS))
     if (signal.aborted) throw new DOMException('aborted', 'AbortError')
     const res = await api.get<{ status: string; verdict?: Verdict }>(`/dora/ask/${run_id}`)
     if (res.status === 'completed' && res.verdict) return res.verdict

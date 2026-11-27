@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react'
 import { askDoraFilms, pollDoraFilms, type FilmVerdict } from '../api/films'
 import { ApiError } from '../api/client'
+import { DORA_FIRST_POLL_MS, DORA_POLL_LIMIT, DORA_POLL_MS } from '../api/add'
 
 export type FilmTasteState = { s: 'asking' } | { s: 'done'; v: FilmVerdict } | { s: 'error'; msg: string }
 
@@ -27,8 +28,8 @@ function message(err: unknown) {
 
 async function follow(runId: string, ids: string[]) {
   try {
-    for (let n = 0; n < 80; n++) {
-      await new Promise((r) => setTimeout(r, n === 0 ? 1000 : 1500))
+    for (let n = 0; n < DORA_POLL_LIMIT; n++) {
+      await new Promise((r) => setTimeout(r, n === 0 ? DORA_FIRST_POLL_MS : DORA_POLL_MS))
       const res = await pollDoraFilms(runId)
       if (res.status === 'running') continue
       Object.entries(res.verdicts).forEach(([id, v]) => set([id], { s: 'done', v }))
