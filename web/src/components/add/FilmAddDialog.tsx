@@ -282,7 +282,8 @@ function FilmRow({ row, queued, onAdd }: { row: Row; queued: Set<string>; onAdd:
           : state === 'dup' ? <span className="t-lib">Repeat</span>
           : <button className="f-btn f-btn--ink t-add" disabled={state === 'added'} onClick={() => onAdd([f])}>{state === 'added' ? 'Added' : 'Add'}</button>}
       </div>
-      {(state === 'add' || state === 'added') && <FilmAsk imdbId={f.imdb_id} part="answer" />}
+      {/* once queued, asking and the answer live on its queue chip */}
+      {state === 'add' && <FilmAsk imdbId={f.imdb_id} part="answer" />}
     </div>
   )
 }

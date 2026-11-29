@@ -69,19 +69,24 @@ type ViewProps = { owner: ShelfOwner; counts: ShelfCounts; entries: ShelfEntry[]
 
 type Intent = { mode?: Mode; tag?: string } | null
 
+// History entries whose `tag` has been applied. Back returns to the same
+// entry, state and all, and must not bring back a filter cleared since.
+const appliedTags = new Set<string>()
+
 /** Search, tags and status for the shelf. Arriving with a tag picked in a
-    record (navigate state `tag`) applies it, even when you were already on
-    the page; opening a record over the page (a ?book= change) keeps them.
+    record (navigate state `tag`) applies it once, even when you were already
+    on the page; opening a record over the page (a ?book= change) keeps them.
     The picked tags are published for the record to highlight. */
 function useShelfFilter() {
   const location = useLocation()
-  const tag = (location.state as Intent)?.tag
-  const [flt, setFlt] = useState<ShelfFilter>(tag ? { ...EMPTY_FILTER, tags: [tag] } : EMPTY_FILTER)
+  const fresh = (location.state as Intent)?.tag && !appliedTags.has(location.key) ? (location.state as Intent)!.tag! : null
+  const [flt, setFlt] = useState<ShelfFilter>(fresh ? { ...EMPTY_FILTER, tags: [fresh] } : EMPTY_FILTER)
   const [seen, setSeen] = useState(location.key)
   if (seen !== location.key) {
     setSeen(location.key)
-    if (tag) setFlt({ ...EMPTY_FILTER, tags: [tag] })
+    if (fresh) setFlt({ ...EMPTY_FILTER, tags: [fresh] })
   }
+  useEffect(() => { if (fresh) appliedTags.add(location.key) }, [fresh, location.key])
   useEffect(() => { publishTags(flt.tags) }, [flt.tags])
   useEffect(() => () => publishTags([]), [])
   return [flt, setFlt] as const

@@ -68,12 +68,14 @@
 
 /* add dialog → full screen, single column */
 .mob .d-dialog{top:0;left:0;transform:none;width:100%;max-width:100%;height:100%;max-height:100%;border-radius:0;padding-top:44px;animation:mob-up var(--duration-slow) var(--ease-out)}
-.mob .d-dialog-cols{grid-template-columns:1fr;overflow-y:auto}
+.mob .d-dialog-cols{grid-template-columns:minmax(0,1fr);overflow-y:auto}
 .mob .d-dialog-left{border-right:0;border-bottom:1px solid var(--hair);overflow:visible}
 .mob .d-dialog-right{overflow:visible;min-height:auto}
 .mob .d-dialog .f-seg{max-width:none!important}
 .mob .d-dialog>div:first-child{padding:16px 18px 12px!important}
 .mob .d-dialog-left,.mob .d-dialog-right{padding:8px 18px 22px}
+/* search results: long titles wrap to two lines instead of one cut short */
+.mob :is(.d-result,.t-row) .t{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 .mob .d-camsheet{width:calc(100% - 28px)}
 
 /* landing, guide, colophon, footer */
@@ -101,3 +103,10 @@
 .mob .au-d-main{flex:1;min-width:0;padding:16px 20px 34px}
 .mob .au-d-center{align-items:flex-start;overflow:visible;padding:8px 0 0}
 .mob .au-kbd{display:none}
+
+/* Touch screens: iOS Safari zooms the page into any text field under 16px
+   and leaves it zoomed (and scrolling sideways). Not scoped to .mob: the
+   desktop layout on an iPad zooms the same way. */
+@media (pointer:coarse){
+  input:not([type=file]):not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px!important}
+}
