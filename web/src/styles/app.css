@@ -219,3 +219,12 @@ a.f-btn.au-submit { display: flex; align-items: center; justify-content: center;
 /* Stacked dialog columns: size to their content instead of splitting the
    screen's height between them. */
 .mob .d-dialog-cols { align-content: start; }
+
+/* Landing statues carry width/height attributes so a lazy one has a box to
+   scroll into view (landing/content.ts ART); the design sizes them by
+   height only, so the width follows the aspect ratio. */
+.ld-statue { width: auto; }
+
+/* The footer's own links are <button>s in the design (line-height: normal);
+   here they're router links, so match the buttons' spacing. */
+.d-footer .col a:not([target]) { line-height: normal; }

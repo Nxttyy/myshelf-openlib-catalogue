@@ -124,7 +124,10 @@ function DatePick({ v, set }: { v: DateVal | null; set: (v: DateVal) => void }) 
 
 // ── The shape ──────────────────────────────────────────────────────────────
 
-function Poly({ crit, vals, avg, setVal }: { crit: string[]; vals: number[]; avg: number; setVal?: (i: number, v: number) => void }) {
+/** The rating shape. `setVal` makes it draggable here; `live` keeps the
+    draggable look for a caller that drives it without React (the landing
+    page's script, landing/behavior.ts). */
+export function Poly({ crit, vals, avg, setVal, live }: { crit: string[]; vals: number[]; avg: number; setVal?: (i: number, v: number) => void; live?: boolean }) {
   const W = 340, C = 170, R = 112, n = crit.length
   const ax = useRef(0), ref = useRef<SVGSVGElement>(null)
   const ang = (i: number) => (-90 + i * 360 / n) * Math.PI / 180
@@ -145,7 +148,7 @@ function Poly({ crit, vals, avg, setVal }: { crit: string[]; vals: number[]; avg
   }
   return (
     <svg ref={ref} className="dl-poly" viewBox={`0 0 ${W} ${W}`} role="img" aria-label={crit.map((c, i) => `${c} ${vals[i]}`).join(', ')}
-      style={setVal ? undefined : { cursor: 'default', touchAction: 'auto' }}
+      style={setVal || live ? undefined : { cursor: 'default', touchAction: 'auto' }}
       onPointerDown={setVal && ((e) => { e.currentTarget.setPointerCapture(e.pointerId); on(e, true) })}
       onPointerMove={setVal && ((e) => { if (e.buttons) on(e, false) })}>
       {[2, 4, 6, 8, 10].map((k) => <polygon key={k} points={poly(crit.map(() => k))} fill="none" stroke="var(--hair-strong)" strokeWidth={k === 10 ? 1.5 : 1} strokeDasharray={k === 10 ? '' : '2 4'} />)}

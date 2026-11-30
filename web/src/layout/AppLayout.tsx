@@ -3,7 +3,7 @@
    the design's `.mob` class (styles/mobile.css reflows the same components
    for a phone) and the bottom tabs. */
 
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useSearchParams } from 'react-router'
 import { useMe, type Me } from '../api/me'
 import { AccountMenu } from '../components/AccountMenu'
@@ -12,7 +12,9 @@ import { Icon } from '../components/Icon'
 import type { IconName } from '../components/icons'
 import { BookOverlay } from '../components/BookRecord'
 import { useFilmQueue } from '../lib/filmQueue'
-import { mediaPath, useMedia, useMediaKeys, type Media } from '../lib/media'
+import { initFilmsHint } from '../landing/behavior'
+import { FilmsHint } from '../landing/Landing'
+import { mediaPath, useMedia, useMediaKeys, useSetMedia, type Media } from '../lib/media'
 import { useQueue } from '../lib/queue'
 import { Logo } from '../components/Logo'
 import { MediaTabs } from '../components/MediaTabs'
@@ -44,11 +46,23 @@ type ShellProps = { me: Me | null | undefined; queueCount: number; onAdd: () => 
 
 const NAV: [string, string][] = [['/', 'Home'], ['/explore', 'Explore'], ['/guide', 'Guide']]
 
+/** The landing's pointer at the Films switch, on the books home page
+    (the design's FilmsHint; landing/behavior.ts places it). */
+function NavFilmsHint() {
+  const ref = useRef<HTMLDivElement>(null)
+  const setMedia = useSetMedia()
+  const latest = useRef(setMedia)
+  useEffect(() => { latest.current = setMedia })
+  useEffect(() => initFilmsHint(ref.current!.firstElementChild as HTMLElement, () => latest.current('films')), [])
+  return <div ref={ref} style={{ display: 'contents' }}><FilmsHint /></div>
+}
+
 /** The design's navbar. On phones (.mob, styles/mobile.css) the same bar
     wraps: logo, add, avatar, then Books / Films full width; the page links
     move to the bottom tabs. */
 function Navbar({ me, queueCount, onAdd, media }: ShellProps) {
   const links = me ? [...NAV, ['/profile', 'Profile'] as [string, string]] : NAV
+  const home = useLocation().pathname === '/'
   return (
     <div className="d-nav">
       <Link to={mediaPath('/', media)} aria-label="Dora home" className="home-link"><Logo size={21} /></Link>
@@ -61,6 +75,7 @@ function Navbar({ me, queueCount, onAdd, media }: ShellProps) {
       </nav>
       <div style={{ flex: 1 }} />
       <MediaTabs />
+      {home && media === 'books' && <NavFilmsHint />}
       <button className="f-btn f-btn--amber d-addbtn" onClick={onAdd} style={{ padding: '10px 16px' }}>
         <Icon name="plus" size={18} sw={1.9} /> {media === 'films' ? 'Add film' : 'Add book'}
         {queueCount > 0 && <span className="badge">{queueCount}</span>}
