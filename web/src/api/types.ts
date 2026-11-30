@@ -28,6 +28,8 @@ export type SignupRequest = Schemas['SignupRequest']
 
 // Films (api/app/routers/film.py)
 export type Film = Schemas['FilmRead']
+export type FilmVideo = Schemas['FilmVideo']
+export type FilmVideos = Schemas['FilmVideos']
 export type FilmSearchHit = Schemas['FilmSearchHit']
 export type FilmSearchPage = Schemas['FilmSearchPage']
 export type FilmCatalogEntry = Schemas['FilmCatalogEntry']

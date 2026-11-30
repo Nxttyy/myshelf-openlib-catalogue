@@ -7,7 +7,7 @@ import { filmQueue, toFilmBatchEntries } from '../lib/filmQueue'
 import { api } from './client'
 import type {
   BatchUserFilmResult, EntryLogWrite, FilmCatalogEntry, FilmEntryRead, FilmListJob, FilmRecentPage, FilmSearchPage, FilmShelfEntry,
-  FilmShelfRead, PublicFilmShelfRead,
+  FilmShelfRead, FilmVideos, PublicFilmShelfRead,
 } from './types'
 
 const SHELF = ['films', 'shelf']
@@ -21,6 +21,18 @@ export function useRecentFilms() {
     queryFn: ({ pageParam }) => api.get<FilmRecentPage>(`/films/recent?offset=${pageParam}`),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next_offset ?? undefined,
+  })
+}
+
+/** A film's IMDb trailers and clips. Links expire within a day or two, so
+    they're kept for half an hour; an empty list (or an error) means none. */
+export function useFilmVideos(imdbId: string | null) {
+  return useQuery({
+    queryKey: ['films', 'videos', imdbId],
+    queryFn: () => api.get<FilmVideos>(`/films/${encodeURIComponent(imdbId!)}/videos`),
+    enabled: !!imdbId,
+    staleTime: 30 * 60_000,
+    retry: false,
   })
 }
 

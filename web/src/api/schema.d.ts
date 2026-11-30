@@ -674,6 +674,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/films/{imdb_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Film Videos
+         * @description The film's trailers and clips from IMDb, with fresh playable links.
+         *     Empty when IMDb has none or isn't answering.
+         */
+        get: operations["film_videos_films__imdb_id__videos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/films/{film_id}/entry": {
         parameters: {
             query?: never;
@@ -761,6 +782,9 @@ export interface paths {
          * Me
          * @description The signed-in user, or null for guests (a 200 either way, so the
          *     web app can ask on every load without logging errors).
+         *
+         *     Also renews the login cookie: the app calls this on every load, so
+         *     anyone who opens Dora within a week of their last visit stays signed in.
          */
         get: operations["me_auth_me_get"];
         put?: never;
@@ -938,7 +962,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask Dora */
+        /**
+         * Ask Dora
+         * @description Get it or skip it, for a book you don't own yet. Returns {"verdict"}
+         *     at once when cached (or when your shelf is empty), else {"run_id"} to poll.
+         */
         post: operations["ask_dora_dora_ask_post"];
         delete?: never;
         options?: never;
@@ -1016,6 +1044,72 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/og/book/{book_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Book Card
+         * @description A book's card; with ?u=<handle>, that person's public copy of it.
+         */
+        get: operations["book_card_og_book__book_id__head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Book Card
+         * @description A book's card; with ?u=<handle>, that person's public copy of it.
+         */
+        head: operations["book_card_og_book__book_id__head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/og/film/{film_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Film Card */
+        get: operations["film_card_og_film__film_id__head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Film Card */
+        head: operations["film_card_og_film__film_id__head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/og/photo/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photo Card
+         * @description A photo from a public note, with its book or film beside it.
+         */
+        get: operations["photo_card_og_photo__image_id__head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Photo Card
+         * @description A photo from a public note, with its book or film beside it.
+         */
+        head: operations["photo_card_og_photo__image_id__head"];
         patch?: never;
         trace?: never;
     };
@@ -1537,6 +1631,31 @@ export interface components {
             counts: components["schemas"]["FilmShelfCounts"];
             /** Entries */
             entries: components["schemas"]["FilmShelfEntry"][];
+        };
+        /**
+         * FilmVideo
+         * @description One of a film's IMDb videos, with links that expire within days.
+         */
+        FilmVideo: {
+            /** Vi */
+            vi: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Secs */
+            secs?: number | null;
+            /** Thumb */
+            thumb?: string | null;
+            /** Mp4 */
+            mp4: {
+                [key: string]: string;
+            };
+        };
+        /** FilmVideos */
+        FilmVideos: {
+            /** Videos */
+            videos: components["schemas"]["FilmVideo"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3062,6 +3181,37 @@ export interface operations {
             };
         };
     };
+    film_videos_films__imdb_id__videos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imdb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilmVideos"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     film_entry_films__film_id__entry_get: {
         parameters: {
             query?: never;
@@ -3665,6 +3815,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    book_card_og_book__book_id__head: {
+        parameters: {
+            query?: {
+                u?: string | null;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    book_card_og_book__book_id__head: {
+        parameters: {
+            query?: {
+                u?: string | null;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    film_card_og_film__film_id__head: {
+        parameters: {
+            query?: {
+                u?: string | null;
+            };
+            header?: never;
+            path: {
+                film_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    film_card_og_film__film_id__head: {
+        parameters: {
+            query?: {
+                u?: string | null;
+            };
+            header?: never;
+            path: {
+                film_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    photo_card_og_photo__image_id__head: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    photo_card_og_photo__image_id__head: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

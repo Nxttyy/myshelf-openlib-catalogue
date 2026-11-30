@@ -30,6 +30,7 @@ const AddOverlay = lazy(() => loadAddDialog().then((m) => ({ default: m.AddOverl
 // Films: the add dialog and the film record, also on demand.
 const loadFilmDialog = () => import('../components/add/FilmAddDialog')
 const FilmAddOverlay = lazy(() => loadFilmDialog().then((m) => ({ default: m.FilmAddOverlay })))
+const TrailerTheater = lazy(() => import('../components/Trailer'))
 const FilmOverlay = lazy(() => import('../components/FilmRecord').then((m) => ({ default: m.FilmOverlay })))
 
 /** Fetch the other pages' code once the first page has settled. */
@@ -134,6 +135,7 @@ export default function AppLayout() {
       {params.has('add') && <Suspense fallback={null}><AddOverlay /></Suspense>}
       {params.has('film') && <Suspense fallback={null}><FilmOverlay /></Suspense>}
       {params.has('addfilm') && <Suspense fallback={null}><FilmAddOverlay /></Suspense>}
+      {params.has('trailer') && <Suspense fallback={null}><TrailerTheater /></Suspense>}
       {/* keyed by path, so opening an overlay (a ?param change) keeps your place */}
       <ScrollRestoration getKey={(loc) => loc.pathname} />
     </div>

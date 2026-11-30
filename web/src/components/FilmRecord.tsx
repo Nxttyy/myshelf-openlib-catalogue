@@ -30,6 +30,7 @@ import { Poster } from './Poster'
 import { ShareButton } from './Share'
 import { RecordTags } from './RecordTags'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
+import { TrailerBanner } from './Trailer'
 
 export function FilmOverlay() {
   const { value: id, close } = useOverlay('film')
@@ -110,6 +111,8 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
           </div>
         </div>
       </DetailHero>
+
+      <TrailerBanner f={f} />
 
       {scores.length > 0 && (
         <div className="d-scores" style={{ gridTemplateColumns: `repeat(${scores.length},1fr)` }}>
