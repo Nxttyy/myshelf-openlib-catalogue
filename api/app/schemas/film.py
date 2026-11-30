@@ -43,6 +43,21 @@ class FilmRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class FilmVideo(BaseModel):
+    """One of a film's IMDb videos, with links that expire within days."""
+
+    vi: str  # IMDb video ID
+    kind: str  # Trailer | Clip | ... as IMDb labels it
+    name: str
+    secs: int | None = None
+    thumb: str | None = None
+    mp4: dict[str, str]  # "1080p" | "720p" | "480p" | "sd" → URL
+
+
+class FilmVideos(BaseModel):
+    videos: list[FilmVideo]
+
+
 class FilmSearchHit(BaseModel):
     """One OMDb search result. Search only carries these few fields; the
     rest arrive with /films/lookup."""

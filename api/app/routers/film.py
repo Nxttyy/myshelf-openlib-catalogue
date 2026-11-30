@@ -31,12 +31,13 @@ from app.schemas.film import (
     FilmShelfCounts,
     FilmShelfEntry,
     FilmShelfRead,
+    FilmVideos,
     PublicFilmShelfRead,
     UpdateUserFilmRequest,
 )
 from app.schemas.user_book_image import PresignBatchRequest, PresignedUpload, UserBookImageRead
 from app.schemas.web import ShelfOwner
-from app.services import entry_logs, film_list, omdb, photos
+from app.services import entry_logs, film_list, imdb_video, omdb, photos
 
 router = APIRouter(prefix="/films", tags=["Films"])
 # /profiles/{handle}/films sits next to the book profile route.
@@ -391,6 +392,16 @@ async def delete_user_film_image(
 
 
 # ── One film ─────────────────────────────────────────────────────────────────
+
+@router.get("/{imdb_id}/videos", response_model=FilmVideos)
+async def film_videos(imdb_id: str, session: SessionDep):
+    """The film's trailers and clips from IMDb, with fresh playable links.
+    Empty when IMDb has none or isn't answering."""
+    film = (await session.exec(select(Film).where(Film.imdb_id == imdb_id))).first()
+    if film is None:
+        raise HTTPException(status_code=404, detail="Film not found")
+    return FilmVideos(videos=await imdb_video.videos_for(session, film))
+
 
 @router.get("/{film_id}/entry", response_model=FilmEntryRead)
 async def film_entry(

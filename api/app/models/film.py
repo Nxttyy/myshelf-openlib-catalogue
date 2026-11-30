@@ -50,6 +50,14 @@ class Film(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(sa.dialects.postgresql.JSONB, nullable=False, server_default="{}"),
     )
+    # The film's own IMDb videos (trailers first, then clips), see
+    # services/imdb_video.py: {"checked_at": iso, "items": [{"vi", "kind",
+    # "name", "secs", "thumb"}]}. Empty dict = never looked; "items": [] =
+    # IMDb has none. Playable links expire, so they're never stored.
+    videos: dict = Field(
+        default_factory=dict,
+        sa_column=Column(sa.dialects.postgresql.JSONB, nullable=False, server_default="{}"),
+    )
     # When OMDb was last asked; ratings older than a month get refreshed.
     fetched_at: datetime = Field(default_factory=datetime.utcnow)
 
