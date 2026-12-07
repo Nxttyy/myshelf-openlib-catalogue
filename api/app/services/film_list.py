@@ -348,7 +348,7 @@ _tasks: set[asyncio.Task] = set()  # keeps running jobs from being garbage colle
 async def _owned_imdb_ids(user_id: str) -> set[str]:
     async with AsyncSession(engine) as session:
         rows = await session.exec(
-            select(Film.imdb_id).join(UserFilm, UserFilm.film_id == Film.id).where(UserFilm.user_id == uuid.UUID(user_id))
+            select(Film.imdb_id).join(UserFilm, UserFilm.film_id == Film.id).where(UserFilm.user_id == uuid.UUID(user_id), UserFilm.listed.is_distinct_from("want"))
         )
         return set(rows.all())
 

@@ -12,6 +12,8 @@ import { useMyShelf, usePublicProfile } from '../api/queries'
 import { useSetUsername, useUpdateShelfEntry } from '../api/shelf'
 import type { FilmShelfCounts, FilmShelfEntry, Haul, ShelfCounts, ShelfEntry, ShelfOwner } from '../api/types'
 import { FilmList, FilmShelf } from '../components/FilmViews'
+import { ListGrid } from '../components/Lists'
+import { itemsOf, useLists } from '../api/lists'
 import { Icon } from '../components/Icon'
 import { SharePanel, SharePopover } from '../components/Share'
 import { Hauls, ShelfGrid } from '../components/ShelfViews'
@@ -22,7 +24,7 @@ import { EMPTY_FILTER, matches, publishTags, taggableBook, taggableFilm, type Sh
 import { useToast } from '../lib/toast'
 import NotFound from './NotFound'
 
-type Mode = 'shelf' | 'hauls'
+type Mode = 'shelf' | 'hauls' | 'wishlist'
 
 export function MyProfile() {
   const location = useLocation()
@@ -124,6 +126,9 @@ function ProfileView({ owner, counts, entries, hauls, mine }: ViewProps) {
     })
   } : undefined
 
+  const { data: lists } = useLists()
+  const listed = mine ? itemsOf(lists, 'book').length : 0
+  const modes: Mode[] = mine ? ['shelf', 'hauls', 'wishlist'] : ['shelf', 'hauls']
   const stats: Stat[] = [['Books', counts.all, null], ['Reading now', counts.reading, 'reading'], ['Read', counts.read, 'read'], ['Not read', counts.unread, 'unread']]
   const label = mine ? 'Your books' : `@${owner.handle}'s books`
 
@@ -132,17 +137,18 @@ function ProfileView({ owner, counts, entries, hauls, mine }: ViewProps) {
       <ProfileHead owner={owner} mine={mine} value={flt} onChange={setFlt}
         placeholder={mine ? 'Search your books by title or author' : 'Search these books by title or author'} />
       <StatTiles stats={stats} on={flt.status} onPick={(status) => setFlt((f) => ({ ...f, status }))} />
-      {entries.length === 0 ? (
+      {entries.length === 0 && !listed ? (
         <Empty mine={mine} what="books" onAdd={onAdd} />
       ) : (
         <>
-          <TagFilter items={items} value={flt} onChange={setFlt} shown={shown.length} kindWord="books" mine={mine} />
+          {entries.length > 0 && mode !== 'wishlist' && <TagFilter items={items} value={flt} onChange={setFlt} shown={shown.length} kindWord="books" mine={mine} />}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div className="f-label">{label}</div>
-            <ModeToggle mode={mode} setMode={setMode} />
+            <div className="f-label">{mode === 'wishlist' ? 'Your wishlist' : label}</div>
+            <ModeToggle mode={mode} setMode={setMode} modes={modes} />
           </div>
-          {mode === 'shelf'
-            ? <ShelfGrid entries={shown} onOpen={onOpen} onPin={onPin} />
+          {mode === 'wishlist' ? <ListGrid kind="book" />
+            : entries.length === 0 ? <Empty mine={mine} what="books" onAdd={onAdd} />
+            : mode === 'shelf' ? <ShelfGrid entries={shown} onOpen={onOpen} onPin={onPin} markable={mine} />
             : <Hauls hauls={hauls} entries={entries} onOpen={onOpen} />}
         </>
       )}
@@ -198,7 +204,7 @@ function StatTiles({ stats, on, onPick }: { stats: Stat[]; on: string | null; on
 
 // ── Films ─────────────────────────────────────────────────────────────────
 
-type FilmMode = 'shelf' | 'list'
+type FilmMode = 'shelf' | 'list' | 'watchlist'
 
 function FilmProfileView({ owner, counts, entries, mine }: { owner: ShelfOwner; counts: FilmShelfCounts; entries: FilmShelfEntry[]; mine: boolean }) {
   const [mode, setMode] = useState<FilmMode>('shelf')
@@ -218,6 +224,9 @@ function FilmProfileView({ owner, counts, entries, mine }: { owner: ShelfOwner; 
       onError: () => toast("Couldn't change that. Try again.", 'err'),
     })
   } : undefined
+  const { data: lists } = useLists()
+  const listed = mine ? itemsOf(lists, 'film').length : 0
+  const modes: FilmMode[] = mine ? ['shelf', 'list', 'watchlist'] : ['shelf', 'list']
   const stats: Stat[] = [
     ['Films', counts.all, null], ['Watched', counts.read, 'read'], ['Not watched', counts.unread, 'unread'],
     ['Hours watched', Math.round(counts.minutes_watched / 60), false],
@@ -230,13 +239,16 @@ function FilmProfileView({ owner, counts, entries, mine }: { owner: ShelfOwner; 
         placeholder={mine ? 'Search your films by title, director or cast' : 'Search these films by title, director or cast'} />
       {entries.length > 0 && <TagFilter items={items} value={flt} onChange={setFlt} shown={shown.length} kindWord="films" mine={mine} />}
       <StatTiles stats={stats} on={flt.status} onPick={(status) => setFlt((f) => ({ ...f, status }))} />
-      {entries.length === 0 ? <Empty mine={mine} what="films" onAdd={onAdd} /> : (
+      {entries.length === 0 && !listed ? <Empty mine={mine} what="films" onAdd={onAdd} /> : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div className="f-label">{label}</div>
-            <ModeToggle mode={mode} setMode={setMode} modes={['shelf', 'list']} />
+            <div className="f-label">{mode === 'watchlist' ? 'Your watchlist' : label}</div>
+            <ModeToggle mode={mode} setMode={setMode} modes={modes} />
           </div>
-          {mode === 'shelf' ? <FilmShelf entries={shown} onOpen={onOpen} onPin={onPin} /> : <FilmList entries={shown} onOpen={onOpen} />}
+          {mode === 'watchlist' ? <ListGrid kind="film" />
+            : entries.length === 0 ? <Empty mine={mine} what="films" onAdd={onAdd} />
+            : mode === 'shelf' ? <FilmShelf entries={shown} onOpen={onOpen} onPin={onPin} markable={mine} />
+            : <FilmList entries={shown} onOpen={onOpen} />}
         </>
       )}
     </div>

@@ -15,6 +15,8 @@ export type TrailerItem = {
   by: string | null
   src: string | null // poster
   rating: number | null // IMDb
+  film: Film // for the watchlist toggle
+  own: boolean // on the viewer's shelf: the toggle bookmarks instead
 }
 
 let current: TrailerItem | null = null
@@ -25,9 +27,9 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 
 export const useTrailerItem = () => useSyncExternalStore(subscribe, () => current)
 
-export const trailerItem = (f: Film): TrailerItem => ({
+export const trailerItem = (f: Film, own = false): TrailerItem => ({
   imdbId: f.imdb_id, title: f.title, year: f.year ?? null, mins: f.runtime_min ?? null,
-  by: f.director ?? null, src: f.poster_url ?? null, rating: f.imdb_rating ?? null,
+  by: f.director ?? null, src: f.poster_url ?? null, rating: f.imdb_rating ?? null, film: f, own,
 })
 
 /** Opens the theater on a film. */

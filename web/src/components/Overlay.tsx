@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './Icon'
 
-function useOverlayBehaviour(onClose: () => void) {
+export function useOverlayBehaviour(onClose: () => void) {
   const close = useRef(onClose)
   useLayoutEffect(() => { close.current = onClose })
   useEffect(() => {

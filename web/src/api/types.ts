@@ -30,6 +30,10 @@ export type SignupRequest = Schemas['SignupRequest']
 export type Film = Schemas['FilmRead']
 export type FilmVideo = Schemas['FilmVideo']
 export type FilmVideos = Schemas['FilmVideos']
+
+// Watchlist and wishlist (api/app/routers/lists.py)
+export type ListItem = Schemas['ListItem']
+export type ListsRead = Schemas['ListsRead']
 export type FilmSearchHit = Schemas['FilmSearchHit']
 export type FilmSearchPage = Schemas['FilmSearchPage']
 export type FilmCatalogEntry = Schemas['FilmCatalogEntry']

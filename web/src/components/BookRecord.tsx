@@ -28,6 +28,7 @@ import { Icon } from './Icon'
 import { DetailHero } from './DetailHero'
 import { Drawer } from './Overlay'
 import { RecordTags } from './RecordTags'
+import { ListToggle } from './Lists'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 
 export function BookOverlay() {
@@ -101,6 +102,8 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
           </div>
         </div>
       </DetailHero>
+
+      <ListToggle kind="book" item={b} own={!!mine} />
 
       <RecordTags tags={bookTags(b)} kind="book" />
 

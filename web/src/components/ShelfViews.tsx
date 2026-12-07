@@ -8,13 +8,15 @@ import type { Haul, ShelfEntry } from '../api/types'
 import { coverFromBook } from '../lib/covers'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
+import { BookmarkBtn } from './Lists'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const status = (e: ShelfEntry) => e.status as ReadingStatus
 const author = (e: ShelfEntry) => e.book.authors?.[0]?.name ?? 'Unknown'
 
-type ViewProps = { entries: ShelfEntry[]; onOpen: (e: ShelfEntry) => void; onPin?: (e: ShelfEntry) => void }
+// `markable`: your own shelf, where each card can be bookmarked onto the wishlist.
+type ViewProps = { entries: ShelfEntry[]; onOpen: (e: ShelfEntry) => void; onPin?: (e: ShelfEntry) => void; markable?: boolean }
 
 function activate(onOpen: () => void) {
   return {
@@ -27,7 +29,7 @@ function PinFlag({ size = 10 }: { size?: number }) {
   return <span className="pinflag"><Icon name="pin" size={size} sw={1.6} /> On top</span>
 }
 
-export function ShelfGrid({ entries, onOpen, onPin }: ViewProps) {
+export function ShelfGrid({ entries, onOpen, onPin, markable }: ViewProps) {
   return (
     <div className="d-grid">
       {entries.map((e, i) => {
@@ -41,6 +43,7 @@ export function ShelfGrid({ entries, onOpen, onPin }: ViewProps) {
                 <Icon name="pin" size={16} sw={1.6} />
               </button>
             )}
+            {markable && <BookmarkBtn kind="book" item={e.book} solo={!onPin} />}
             {(e.comment || photos > 0) && (
               <div className="d-bubble">
                 {e.comment && <span className="txt">{e.comment}</span>}

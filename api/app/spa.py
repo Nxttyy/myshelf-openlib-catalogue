@@ -18,7 +18,7 @@ from app.services.share import page_tags
 # First path segments that belong to the API, not the app.
 API_PREFIXES = {
     "books", "films", "auth", "profiles", "scan", "dora", "agent-api", "mcp", "static", "companions",
-    "mobile-scan", "health", "docs", "redoc", "openapi.json", "assets", "og",
+    "mobile-scan", "health", "docs", "redoc", "openapi.json", "assets", "og", "lists",
 }
 
 

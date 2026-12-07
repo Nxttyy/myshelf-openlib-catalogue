@@ -205,7 +205,7 @@ async def me(response: Response, session: SessionDep, current_user: User | None 
     out = _me(current_user)
     for field, model in (("book_count", UserBook), ("film_count", UserFilm)):
         count = (await session.exec(
-            select(sa.func.count()).select_from(model).where(model.user_id == current_user.id)
+            select(sa.func.count()).select_from(model).where(model.user_id == current_user.id, model.listed.is_(None))
         )).one()
         setattr(out, field, count)
     return out

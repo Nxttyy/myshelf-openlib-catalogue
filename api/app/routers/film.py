@@ -37,7 +37,7 @@ from app.schemas.film import (
 )
 from app.schemas.user_book_image import PresignBatchRequest, PresignedUpload, UserBookImageRead
 from app.schemas.web import ShelfOwner
-from app.services import entry_logs, film_list, imdb_video, omdb, photos
+from app.services import entry_logs, film_list, imdb_video, lists, omdb, photos
 
 router = APIRouter(prefix="/films", tags=["Films"])
 # /profiles/{handle}/films sits next to the book profile route.
@@ -63,7 +63,7 @@ def _owner(user: User) -> ShelfOwner:
 async def _viewer_film_ids(session: SessionDep, viewer: User | None) -> set[UUID]:
     if viewer is None:
         return set()
-    rows = await session.exec(select(UserFilm.film_id).where(UserFilm.user_id == viewer.id))
+    rows = await session.exec(select(UserFilm.film_id).where(UserFilm.user_id == viewer.id, lists.owned(UserFilm)))
     return set(rows.all())
 
 
@@ -79,7 +79,7 @@ async def _shelf_for(session: SessionDep, owner: User, public_only: bool) -> tup
     stmt = (
         select(UserFilm, Film)
         .join(Film, UserFilm.film_id == Film.id)
-        .where(UserFilm.user_id == owner.id)
+        .where(UserFilm.user_id == owner.id, lists.on_shelf(UserFilm))
         .order_by(UserFilm.is_pinned.desc(), UserFilm.created_at.desc())
     )
     if public_only:
@@ -121,7 +121,7 @@ async def search_films(
         owned = set((await session.exec(
             select(Film.imdb_id)
             .join(UserFilm, UserFilm.film_id == Film.id)
-            .where(UserFilm.user_id == viewer.id, Film.imdb_id.in_([r["imdb_id"] for r in found["results"]]))
+            .where(UserFilm.user_id == viewer.id, lists.owned(UserFilm), Film.imdb_id.in_([r["imdb_id"] for r in found["results"]]))
         )).all())
     return FilmSearchPage(
         results=[FilmSearchHit(**r, on_shelf=r["imdb_id"] in owned) for r in found["results"]],
@@ -182,7 +182,7 @@ async def recent_films(
 ):
     """Newest films across Dora, a page at a time (Explore, and the home page).
     Only films someone has on a public shelf."""
-    public = select(UserFilm.film_id).where(UserFilm.is_public == True)  # noqa: E712
+    public = select(UserFilm.film_id).where(UserFilm.is_public == True, lists.owned(UserFilm))  # noqa: E712
     films = (await session.exec(
         select(Film)
         .where(Film.id.in_(public))
@@ -261,6 +261,12 @@ async def batch_add_user_films(
                 select(UserFilm).where(UserFilm.user_id == user_id, UserFilm.film_id == film_id)
             )).first()
             if existing is not None:
+                # Saved to the watchlist before: it's on the shelf now.
+                if lists.take_off_list(existing):
+                    existing.status = entry.status if entry.status in VALID_STATUSES else "unread"
+                    session.add(existing)
+                    await session.commit()
+                    added += 1
                 continue
             session.add(UserFilm(
                 user_id=user_id, film_id=film_id, is_public=entry.is_public,
@@ -294,6 +300,10 @@ async def add_film_to_shelf(
         select(UserFilm).where(UserFilm.user_id == current_user.id, UserFilm.film_id == film_id)
     )).first()
     if existing:
+        if lists.take_off_list(existing):
+            session.add(existing)
+            await session.commit()
+            return {"ok": True, "already": False}
         return {"ok": True, "already": True}
     session.add(UserFilm(user_id=current_user.id, film_id=film_id, is_public=True, status="unread"))
     await session.commit()
@@ -417,7 +427,7 @@ async def film_entry(
     shelf = None
     if viewer is not None:
         uf = (await session.exec(
-            select(UserFilm).where(UserFilm.user_id == viewer.id, UserFilm.film_id == film_id)
+            select(UserFilm).where(UserFilm.user_id == viewer.id, UserFilm.film_id == film_id, lists.owned(UserFilm))
         )).first()
         if uf is not None:
             item = {"user_film": uf}

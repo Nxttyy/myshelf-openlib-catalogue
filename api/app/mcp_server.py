@@ -73,7 +73,7 @@ _LIBRARY_SQL = sa.text(
     FROM user_books ub
     JOIN books b ON b.id = ub.book_id
     LEFT JOIN entry_logs el ON el.user_book_id = ub.id
-    WHERE ub.user_id = :user_id
+    WHERE ub.user_id = :user_id AND ub.listed IS DISTINCT FROM 'want'
     ORDER BY ub.created_at
     """
 )
@@ -240,7 +240,7 @@ _FILM_LIBRARY_SQL = sa.text(
     FROM user_films uf
     JOIN films f ON f.id = uf.film_id
     LEFT JOIN entry_logs el ON el.user_film_id = uf.id
-    WHERE uf.user_id = :user_id
+    WHERE uf.user_id = :user_id AND uf.listed IS DISTINCT FROM 'want'
     ORDER BY uf.is_pinned DESC, uf.created_at DESC
     LIMIT 300
     """
@@ -251,7 +251,7 @@ _BOOKS_BRIEF_SQL = sa.text(
     SELECT b.title, b.authors, b.subjects
     FROM user_books ub
     JOIN books b ON b.id = ub.book_id
-    WHERE ub.user_id = :user_id
+    WHERE ub.user_id = :user_id AND ub.listed IS DISTINCT FROM 'want'
     ORDER BY ub.is_pinned DESC, ub.created_at DESC
     LIMIT 150
     """

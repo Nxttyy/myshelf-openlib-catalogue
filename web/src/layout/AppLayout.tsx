@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useSearchParams 
 import { useMe, type Me } from '../api/me'
 import { AccountMenu } from '../components/AccountMenu'
 import { InstallBanner, InstallSheet } from '../components/InstallApp'
+import ListSheet, { ListNavBtn } from '../components/Lists'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/icons'
 import { BookOverlay } from '../components/BookRecord'
@@ -81,6 +82,7 @@ function Navbar({ me, queueCount, onAdd, media }: ShellProps) {
         <Icon name="plus" size={18} sw={1.9} /> {media === 'films' ? 'Add film' : 'Add book'}
         {queueCount > 0 && <span className="badge">{queueCount}</span>}
       </button>
+      {me && <ListNavBtn media={media} />}
       {me
         ? <AccountMenu me={me} media={media} />
         : <Link to="/login" className="f-btn f-btn--ink">Sign in</Link>}
@@ -92,7 +94,7 @@ function Navbar({ me, queueCount, onAdd, media }: ShellProps) {
 function MobileTabs({ me, media }: { me: Me | null | undefined; media: Media }) {
   const { pathname } = useLocation()
   const active = pathname === '/' ? 'home' : pathname.startsWith('/explore') ? 'explore' : pathname.startsWith('/profile') ? 'profile' : null
-  const tabs: [string, string, string, IconName][] = [['home', '/', 'Home', 'home'], ['explore', '/explore', 'Explore', 'compass']]
+  const tabs: [string, string, string, IconName][] = [['home', '/', 'Home', 'home'], ['explore', '/explore', 'Explore', 'cards']]
   if (me) tabs.push(['profile', '/profile', 'Profile', 'user'])
   return (
     <nav className="mob-tabs">
@@ -136,6 +138,7 @@ export default function AppLayout() {
       {params.has('film') && <Suspense fallback={null}><FilmOverlay /></Suspense>}
       {params.has('addfilm') && <Suspense fallback={null}><FilmAddOverlay /></Suspense>}
       {params.has('trailer') && <Suspense fallback={null}><TrailerTheater /></Suspense>}
+      {me && params.has('list') && <ListSheet />}
       {/* keyed by path, so opening an overlay (a ?param change) keeps your place */}
       <ScrollRestoration getKey={(loc) => loc.pathname} />
     </div>

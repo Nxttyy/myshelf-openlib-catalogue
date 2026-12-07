@@ -206,7 +206,7 @@ def bigger_poster(url: str) -> str | None:
 
 async def _entry(session: SessionDep, kind: str, owner: User, item_id: UUID):
     Entry, col = (UserBook, UserBook.book_id) if kind == "book" else (UserFilm, UserFilm.film_id)
-    entry = (await session.exec(select(Entry).where(Entry.user_id == owner.id, col == item_id))).first()
+    entry = (await session.exec(select(Entry).where(Entry.user_id == owner.id, col == item_id, Entry.listed.is_(None)))).first()
     return entry if entry and entry.is_public else None
 
 
@@ -288,7 +288,7 @@ async def _profile_tags(session: SessionDep, handle: str, films: bool) -> str | 
         return None
     Entry = UserFilm if films else UserBook
     count = len((await session.exec(
-        select(Entry.id).where(Entry.user_id == owner.id, Entry.is_public == True)  # noqa: E712
+        select(Entry.id).where(Entry.user_id == owner.id, Entry.is_public == True, Entry.listed.is_(None))  # noqa: E712
     )).all())
     name = " ".join(p for p in (owner.firstname, owner.lastname) if p.strip()) or "@" + handle
     if films:

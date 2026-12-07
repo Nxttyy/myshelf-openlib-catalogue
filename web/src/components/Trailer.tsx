@@ -5,17 +5,18 @@
    The design embeds one YouTube video. Here the frame holds every video IMDb
    has for the film (trailers first, then clips) in a swipeable strip, played
    in our own <video> straight from IMDb's CDN. Only when IMDb has none does
-   Play fall back to the design's YouTube search. The design's list toggle
-   ("Add to watchlist") waits for the watchlist. */
+   Play fall back to the design's YouTube search. */
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useFilmVideos } from '../api/films'
+import { useMe } from '../api/me'
 import type { Film, FilmVideo } from '../api/types'
 import { useOverlay } from '../lib/overlay'
 import { toneVars, useTone } from '../lib/tone'
 import { hm, trailerItem, useOpenTrailer, useTrailerItem, youtubeSearch, type TrailerItem } from '../lib/trailer'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { Icon } from './Icon'
+import { ListToggle } from './Lists'
 
 const PLAY = 'M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z'
 const Play = ({ size }: { size: number }) => (
@@ -41,6 +42,7 @@ export default function TrailerTheater() {
 
 function Theater({ it, onClose }: { it: TrailerItem; onClose: () => void }) {
   const desktop = useIsDesktop()
+  const { data: me } = useMe()
   const tone = useTone(it.src)
   const { data, isPending } = useFilmVideos(it.imdbId)
   const videos = data?.videos ?? []
@@ -158,9 +160,10 @@ function Theater({ it, onClose }: { it: TrailerItem; onClose: () => void }) {
           {it.rating != null && <div className="sc"><b>{it.rating}</b><span>IMDb</span></div>}
         </div>
 
-        {none && (
+        {(me || none) && (
           <div className="tr-acts">
-            <a className="tr-yt" href={youtubeSearch(it)} target="_blank" rel="noreferrer"><Icon name="external" size={15} /> YouTube</a>
+            <ListToggle kind="film" item={it.film} own={it.own} bare />
+            {none && <a className="tr-yt" href={youtubeSearch(it)} target="_blank" rel="noreferrer"><Icon name="external" size={15} /> YouTube</a>}
           </div>
         )}
       </div>
@@ -169,10 +172,10 @@ function Theater({ it, onClose }: { it: TrailerItem; onClose: () => void }) {
 }
 
 /** "Watch the trailer" under the film record's header. */
-export function TrailerBanner({ f }: { f: Film }) {
+export function TrailerBanner({ f, own = false }: { f: Film; own?: boolean }) {
   const open = useOpenTrailer()
   return (
-    <button className="tr-banner" onClick={() => open(trailerItem(f))}>
+    <button className="tr-banner" onClick={() => open(trailerItem(f, own))}>
       <span className="still">{f.poster_url && <img src={f.poster_url} alt="" />}<span className="pl"><Play size={16} /></span></span>
       <span className="t"><b>Watch the trailer</b><i>{[f.year, f.director].filter(Boolean).join(' · ')}</i></span>
       <Icon name="arrow_right" size={16} />

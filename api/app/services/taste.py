@@ -77,7 +77,7 @@ async def book_items(session: AsyncSession, user_id: UUID) -> list[dict]:
         select(UserBook, Book, EntryLog)
         .join(Book, Book.id == UserBook.book_id)
         .outerjoin(EntryLog, EntryLog.user_book_id == UserBook.id)
-        .where(UserBook.user_id == user_id)
+        .where(UserBook.user_id == user_id, UserBook.listed.is_distinct_from("want"))
         .order_by(UserBook.created_at.desc())
     )).all()
     items = []
@@ -98,7 +98,7 @@ async def film_items(session: AsyncSession, user_id: UUID) -> list[dict]:
         select(UserFilm, Film, EntryLog)
         .join(Film, Film.id == UserFilm.film_id)
         .outerjoin(EntryLog, EntryLog.user_film_id == UserFilm.id)
-        .where(UserFilm.user_id == user_id)
+        .where(UserFilm.user_id == user_id, UserFilm.listed.is_distinct_from("want"))
         .order_by(UserFilm.created_at.desc())
     )).all()
     items = []

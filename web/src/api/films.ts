@@ -149,6 +149,7 @@ export function useRemoveFilmEntry() {
 function invalidateAfterAdd(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['films'] })
   qc.invalidateQueries({ queryKey: ['me'] }) // library counts on the tabs
+  qc.invalidateQueries({ queryKey: ['lists'] }) // a saved film you add is off the watchlist
 }
 
 /** Add a catalogue film (from Explore or a profile) to your shelf. */

@@ -8,6 +8,7 @@ import type { FilmCatalogEntry, FilmShelfEntry } from '../api/types'
 import { credit, runtime } from '../lib/films'
 import { OnShelfBadge } from './CatalogGrid'
 import { Icon } from './Icon'
+import { BookmarkBtn } from './Lists'
 import { Poster } from './Poster'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 
@@ -20,9 +21,10 @@ function activate(onOpen: () => void) {
   }
 }
 
-type ShelfProps = { entries: FilmShelfEntry[]; onOpen: (e: FilmShelfEntry) => void; onPin?: (e: FilmShelfEntry) => void }
+// `markable`: your own shelf, where each card can be bookmarked onto the watchlist.
+type ShelfProps = { entries: FilmShelfEntry[]; onOpen: (e: FilmShelfEntry) => void; onPin?: (e: FilmShelfEntry) => void; markable?: boolean }
 
-export function FilmShelf({ entries, onOpen, onPin }: ShelfProps) {
+export function FilmShelf({ entries, onOpen, onPin, markable }: ShelfProps) {
   return (
     <div className="d-grid">
       {entries.map((e) => {
@@ -37,6 +39,7 @@ export function FilmShelf({ entries, onOpen, onPin }: ShelfProps) {
                 <Icon name="pin" size={16} sw={1.6} />
               </button>
             )}
+            {markable && <BookmarkBtn kind="film" item={f} solo={!onPin} />}
             {(e.comment || photos > 0) && (
               <div className="d-bubble">
                 {e.comment && <span className="txt">{e.comment}</span>}

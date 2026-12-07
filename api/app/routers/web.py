@@ -28,7 +28,7 @@ from app.schemas.web import (
     ShelfOwner,
     ShelfRead,
 )
-from app.services import entry_logs
+from app.services import entry_logs, lists
 from app.services.shelf import attach_images, build_hauls, contributor_handles
 
 router = APIRouter(tags=["Web app"])
@@ -43,7 +43,7 @@ def _handle(user: User) -> str:
 async def _viewer_book_ids(session: SessionDep, viewer: User | None) -> set[UUID]:
     if viewer is None:
         return set()
-    rows = await session.exec(select(UserBook.book_id).where(UserBook.user_id == viewer.id))
+    rows = await session.exec(select(UserBook.book_id).where(UserBook.user_id == viewer.id, lists.owned(UserBook)))
     return set(rows.all())
 
 
@@ -57,7 +57,7 @@ async def _shelf_for(
     stmt = (
         select(UserBook, Book)
         .join(Book, UserBook.book_id == Book.id)
-        .where(UserBook.user_id == owner.id)
+        .where(UserBook.user_id == owner.id, lists.on_shelf(UserBook))
         .order_by(UserBook.is_pinned.desc(), UserBook.created_at.desc())
     )
     if public_only:
@@ -155,7 +155,7 @@ async def book_entry(
     shelf = None
     if viewer is not None:
         ub = (await session.exec(
-            select(UserBook).where(UserBook.user_id == viewer.id, UserBook.book_id == book_id)
+            select(UserBook).where(UserBook.user_id == viewer.id, UserBook.book_id == book_id, lists.owned(UserBook))
         )).first()
         if ub is not None:
             item = {"user_book": ub, "book": book}

@@ -25,7 +25,7 @@ from app.schemas.user_book_image import (
     PresignedUpload,
     UserBookImageRead,
 )
-from app.services import entry_logs, photos, storage
+from app.services import entry_logs, lists, photos, storage
 from app.services.manual_book import (
     ManualBookError,
     apply_manual_book_edit,
@@ -375,6 +375,10 @@ async def batch_add_user_books(
                 )
                 session.add(ub)
             else:
+                # Saved to the wishlist before: it's on the shelf now.
+                if lists.take_off_list(existing):
+                    is_new = True
+                    existing.status = entry.status if entry.status in VALID_STATUSES else 'unread'
                 existing.is_public = entry.is_public
                 existing.comment = entry.comment
                 session.add(existing)
@@ -416,6 +420,10 @@ async def add_book_to_shelf(
         )
     )).first()
     if existing:
+        if lists.take_off_list(existing):
+            session.add(existing)
+            await session.commit()
+            return {"ok": True, "already": False}
         return {"ok": True, "already": True}
 
     session.add(UserBook(user_id=current_user.id, book_id=book_id, is_public=True, status="unread"))

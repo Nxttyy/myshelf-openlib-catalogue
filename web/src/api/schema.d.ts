@@ -1047,6 +1047,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Lists
+         * @description Both lists, newest first.
+         */
+        get: operations["my_lists_lists_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lists/{kind}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save To List
+         * @description Save to the list. Something you own gets bookmarked instead.
+         */
+        put: operations["save_to_list_lists__kind___item_id__put"];
+        post?: never;
+        /** Remove From List */
+        delete: operations["remove_from_list_lists__kind___item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lists/{kind}/{item_id}/shelve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shelve From List
+         * @description "Watched" / "Got it": off the list, into the library.
+         */
+        post: operations["shelve_from_list_lists__kind___item_id__shelve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/og/book/{book_id}": {
         parameters: {
             query?: never;
@@ -1058,7 +1119,7 @@ export interface paths {
          * Book Card
          * @description A book's card; with ?u=<handle>, that person's public copy of it.
          */
-        get: operations["book_card_og_book__book_id__head"];
+        get: operations["book_card_og_book__book_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1067,7 +1128,7 @@ export interface paths {
          * Book Card
          * @description A book's card; with ?u=<handle>, that person's public copy of it.
          */
-        head: operations["book_card_og_book__book_id__head"];
+        head: operations["book_card_og_book__book_id__get"];
         patch?: never;
         trace?: never;
     };
@@ -1079,13 +1140,13 @@ export interface paths {
             cookie?: never;
         };
         /** Film Card */
-        get: operations["film_card_og_film__film_id__head"];
+        get: operations["film_card_og_film__film_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         /** Film Card */
-        head: operations["film_card_og_film__film_id__head"];
+        head: operations["film_card_og_film__film_id__get"];
         patch?: never;
         trace?: never;
     };
@@ -1100,7 +1161,7 @@ export interface paths {
          * Photo Card
          * @description A photo from a public note, with its book or film beside it.
          */
-        get: operations["photo_card_og_photo__image_id__head"];
+        get: operations["photo_card_og_photo__image_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1109,7 +1170,7 @@ export interface paths {
          * Photo Card
          * @description A photo from a public note, with its book or film beside it.
          */
-        head: operations["photo_card_og_photo__image_id__head"];
+        head: operations["photo_card_og_photo__image_id__get"];
         patch?: never;
         trace?: never;
     };
@@ -1684,6 +1745,27 @@ export interface components {
             content_type: string;
             /** Byte Size */
             byte_size: number;
+        };
+        /** ListItem */
+        ListItem: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Own */
+            own: boolean;
+            /** Listed At */
+            listed_at?: string | null;
+            book?: components["schemas"]["BookRead"] | null;
+            film?: components["schemas"]["FilmRead"] | null;
+        };
+        /** ListsRead */
+        ListsRead: {
+            /** Films */
+            films: components["schemas"]["ListItem"][];
+            /** Books */
+            books: components["schemas"]["ListItem"][];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -3828,7 +3910,123 @@ export interface operations {
             };
         };
     };
-    book_card_og_book__book_id__head: {
+    my_lists_lists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListsRead"];
+                };
+            };
+        };
+    };
+    save_to_list_lists__kind___item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_from_list_lists__kind___item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shelve_from_list_lists__kind___item_id__shelve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    book_card_og_book__book_id__get: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -3861,7 +4059,7 @@ export interface operations {
             };
         };
     };
-    book_card_og_book__book_id__head: {
+    book_card_og_book__book_id__get: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -3894,7 +4092,7 @@ export interface operations {
             };
         };
     };
-    film_card_og_film__film_id__head: {
+    film_card_og_film__film_id__get: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -3927,7 +4125,7 @@ export interface operations {
             };
         };
     };
-    film_card_og_film__film_id__head: {
+    film_card_og_film__film_id__get: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -3960,7 +4158,7 @@ export interface operations {
             };
         };
     };
-    photo_card_og_photo__image_id__head: {
+    photo_card_og_photo__image_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3991,7 +4189,7 @@ export interface operations {
             };
         };
     };
-    photo_card_og_photo__image_id__head: {
+    photo_card_og_photo__image_id__get: {
         parameters: {
             query?: never;
             header?: never;

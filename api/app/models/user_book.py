@@ -19,6 +19,11 @@ class UserBook(SQLModel, table=True):
     comment: str | None = None
     is_public: bool = Field(default=True)
     is_pinned: bool = Field(default=False)
+    # On the wishlist (services/lists.py): None = in the library;
+    # "want" = saved, not yours yet; "mark" = yours, bookmarked. Either way
+    # it shows on the list, not the shelf.
+    listed: str | None = Field(default=None)
+    listed_at: datetime | None = None
 
     created_at: datetime = Field(
         default_factory=datetime.utcnow,

@@ -79,6 +79,7 @@ export function useAddToShelf() {
       qc.invalidateQueries({ queryKey: ['book', bookId] })
       qc.invalidateQueries({ queryKey: ['profile'] })
       qc.invalidateQueries({ queryKey: ['me'] }) // library counts on the tabs
+      qc.invalidateQueries({ queryKey: ['lists'] }) // a saved book you add is off the wishlist
     },
   })
 }

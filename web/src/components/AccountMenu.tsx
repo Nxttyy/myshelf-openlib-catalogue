@@ -10,6 +10,7 @@ import { useSetProfileVisibility } from '../api/shelf'
 import { mediaPath, type Media } from '../lib/media'
 import { useTheme } from '../lib/theme'
 import { useToast } from '../lib/toast'
+import { useOpenList } from './Lists'
 import { Icon } from './Icon'
 import { openInstallSteps, useInstalled } from '../lib/install'
 import { SharePanel, SharePopover } from './Share'
@@ -20,6 +21,7 @@ export function AccountMenu({ me, media }: { me: Me; media: Media }) {
   const [menu, setMenu] = useState(false)
   const [share, setShare] = useState(false)
   const [theme, setTheme] = useTheme()
+  const openList = useOpenList()
   const navigate = useNavigate()
   const toast = useToast()
   const logout = useLogout()
@@ -66,6 +68,9 @@ export function AccountMenu({ me, media }: { me: Me; media: Media }) {
               ))}
             </div>
           </div>
+          <div className="sep" />
+          <button className="it" role="menuitem" onClick={() => { setMenu(false); openList('film') }}><Icon name="bookmark" size={15} /> Watchlist</button>
+          <button className="it" role="menuitem" onClick={() => { setMenu(false); openList('book') }}><Icon name="bookmark" size={15} /> Wishlist</button>
           <div className="sep" />
           <button className="it" role="menuitem" onClick={() => { setMenu(false); setShare(true) }}><Icon name="share" size={15} /> Share profile</button>
           <button className="it" role="menuitem" onClick={() => go('/guide')}><Icon name="guide" size={15} /> Guide</button>

@@ -31,6 +31,7 @@ import { ShareButton } from './Share'
 import { RecordTags } from './RecordTags'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 import { TrailerBanner } from './Trailer'
+import { ListToggle } from './Lists'
 
 export function FilmOverlay() {
   const { value: id, close } = useOverlay('film')
@@ -112,7 +113,8 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
         </div>
       </DetailHero>
 
-      <TrailerBanner f={f} />
+      {(mine || !entry.on_shelf) && <ListToggle kind="film" item={f} own={!!mine} />}
+      <TrailerBanner f={f} own={!!mine || entry.on_shelf} />
 
       {scores.length > 0 && (
         <div className="d-scores" style={{ gridTemplateColumns: `repeat(${scores.length},1fr)` }}>
