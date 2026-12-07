@@ -14,6 +14,8 @@ class PickCard(BaseModel):
     tags: list[str]
     # Titles you own by the same director / author.
     shelf: list[str] = []
+    # Films: whether to offer the trailer (False when IMDb has none).
+    trailer: bool = False
 
 
 class PicksRead(BaseModel):

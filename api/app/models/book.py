@@ -36,6 +36,12 @@ class Book(SQLModel, table=True):
     authors: list[dict] = Field(default_factory=list, sa_column=_jsonb("[]"))
     publishers: list[dict] = Field(default_factory=list, sa_column=_jsonb("[]"))
     subjects: list[dict] = Field(default_factory=list, sa_column=_jsonb("[]"))
+    # A few broad genres read off the subjects ("fantasy", "history"), for
+    # matching books to each other (services/genres.py). None = not worked
+    # out yet (a background job fills those in), [] = none recognised.
+    genres: list[str] | None = Field(
+        default=None, sa_column=Column(sa.dialects.postgresql.JSONB, nullable=True)
+    )
     publish_date: str | None = None
     number_of_pages: int | None = None
     by_statement: str | None = None

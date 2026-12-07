@@ -82,6 +82,8 @@ export interface paths {
         /**
          * Recent Books
          * @description Newest books across Dora, a page at a time (Explore, and the home page).
+         *     Books on someone's shelf, newest addition first: the catalogue also holds
+         *     books the background harvest saved for the swipe deck, which nobody added.
          */
         get: operations["recent_books_books_recent_get"];
         put?: never;
@@ -528,7 +530,8 @@ export interface paths {
         /**
          * Recent Films
          * @description Newest films across Dora, a page at a time (Explore, and the home page).
-         *     Only films someone has on a public shelf.
+         *     Only films someone has on a public shelf, newest addition first (the
+         *     background harvest saves films nobody added, see services/harvest.py).
          */
         get: operations["recent_films_films_recent_get"];
         put?: never;
@@ -1178,7 +1181,7 @@ export interface paths {
          * Book Card
          * @description A book's card; with ?u=<handle>, that person's public copy of it.
          */
-        get: operations["book_card_og_book__book_id__get"];
+        get: operations["book_card_og_book__book_id__head"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1187,7 +1190,7 @@ export interface paths {
          * Book Card
          * @description A book's card; with ?u=<handle>, that person's public copy of it.
          */
-        head: operations["book_card_og_book__book_id__get"];
+        head: operations["book_card_og_book__book_id__head"];
         patch?: never;
         trace?: never;
     };
@@ -1199,13 +1202,13 @@ export interface paths {
             cookie?: never;
         };
         /** Film Card */
-        get: operations["film_card_og_film__film_id__get"];
+        get: operations["film_card_og_film__film_id__head"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         /** Film Card */
-        head: operations["film_card_og_film__film_id__get"];
+        head: operations["film_card_og_film__film_id__head"];
         patch?: never;
         trace?: never;
     };
@@ -1220,7 +1223,7 @@ export interface paths {
          * Photo Card
          * @description A photo from a public note, with its book or film beside it.
          */
-        get: operations["photo_card_og_photo__image_id__get"];
+        get: operations["photo_card_og_photo__image_id__head"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1229,7 +1232,7 @@ export interface paths {
          * Photo Card
          * @description A photo from a public note, with its book or film beside it.
          */
-        head: operations["photo_card_og_photo__image_id__get"];
+        head: operations["photo_card_og_photo__image_id__head"];
         patch?: never;
         trace?: never;
     };
@@ -1920,6 +1923,11 @@ export interface components {
              * @default []
              */
             shelf: string[];
+            /**
+             * Trailer
+             * @default false
+             */
+            trailer: boolean;
         };
         /** PicksRead */
         PicksRead: {
@@ -4261,7 +4269,7 @@ export interface operations {
             };
         };
     };
-    book_card_og_book__book_id__get: {
+    book_card_og_book__book_id__head: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -4294,7 +4302,7 @@ export interface operations {
             };
         };
     };
-    book_card_og_book__book_id__get: {
+    book_card_og_book__book_id__head: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -4327,7 +4335,7 @@ export interface operations {
             };
         };
     };
-    film_card_og_film__film_id__get: {
+    film_card_og_film__film_id__head: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -4360,7 +4368,7 @@ export interface operations {
             };
         };
     };
-    film_card_og_film__film_id__get: {
+    film_card_og_film__film_id__head: {
         parameters: {
             query?: {
                 u?: string | null;
@@ -4393,7 +4401,7 @@ export interface operations {
             };
         };
     };
-    photo_card_og_photo__image_id__get: {
+    photo_card_og_photo__image_id__head: {
         parameters: {
             query?: never;
             header?: never;
@@ -4424,7 +4432,7 @@ export interface operations {
             };
         };
     };
-    photo_card_og_photo__image_id__get: {
+    photo_card_og_photo__image_id__head: {
         parameters: {
             query?: never;
             header?: never;

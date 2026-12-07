@@ -39,6 +39,7 @@ type Card = {
   tone: string // the typographic jacket's colour, for when the image can't be read
   rows: [string, string][]
   shelf: string[]
+  trailer: boolean
   film: Film | null
   book: Book | null
 }
@@ -65,7 +66,7 @@ function toCard(c: PickCard): Card {
         ['Starring', f.actors], ['Written by', f.writer], ['Awards', f.awards],
         ['Country', f.country], ['Language', f.language],
       ] as [string, string | null | undefined][]).filter((r): r is [string, string] => !!r[1]),
-      shelf: c.shelf ?? [], film: f, book: null,
+      shelf: c.shelf ?? [], trailer: !!c.trailer, film: f, book: null,
     }
   }
   const b = c.book!, cov = b.covers?.[0]
@@ -77,7 +78,7 @@ function toCard(c: PickCard): Card {
       ['Publisher', b.publishers?.[0]?.name], ['Pages', b.number_of_pages ? String(b.number_of_pages) : null],
       ['Language', langName(b.language)], ['ISBN', b.isbns?.[0]],
     ] as [string, string | null | undefined][]).filter((r): r is [string, string] => !!r[1]),
-    shelf: c.shelf ?? [], film: null, book: b,
+    shelf: c.shelf ?? [], trailer: false, film: null, book: b,
   }
 }
 
@@ -141,7 +142,7 @@ function Face({ c, why, w, flip = false, sx = 0, saved, onPass, onLove }: FacePr
         {why && <div className={'pk-why ' + why.dir}><Icon name={why.dir === 'right' ? 'heart' : why.dir === 'up' ? 'check' : 'close'} size={11} /><span>{why.text}</span></div>}
         {c.rating && <div className="pk-score"><b>{c.rating}</b><span>IMDb</span></div>}
         <div className="pk-info">
-          <div className="trow"><div className="tx"><h3>{c.title}</h3></div>{c.film && <TrailerChip f={c.film} />}</div>
+          <div className="trow"><div className="tx"><h3>{c.title}</h3></div>{c.film && c.trailer && <TrailerChip f={c.film} />}</div>
           <div className="m">{(c.kind === 'film' ? [c.year, hm(c.mins), c.by] : [c.by, c.year]).filter(Boolean).join('  ·  ')}</div>
           <div className="ch">{chips.map((x) => <span key={x}>{tagName(x)}</span>)}</div>
         </div>

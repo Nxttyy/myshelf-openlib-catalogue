@@ -31,7 +31,7 @@ async def pick_deck(kind: Kind, session: SessionDep, me: User = Depends(require_
         PickCard(
             film=FilmRead.model_validate(c["item"]) if kind == "films" else None,
             book=BookRead.model_validate(c["item"]) if kind == "books" else None,
-            tags=c["tags"], shelf=c["shelf"],
+            tags=c["tags"], shelf=c["shelf"], trailer=c["trailer"],
         )
         for c in cards
     ])

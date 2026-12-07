@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import settings
 from app.mcp_server import mcp, rest_router, secured_mcp_app
 from app.routers import auth, book, companions, dora, film, lists, og, pages, picks, scan, web
+from app.services import jobs
 from app.spa import mount_web_app
 
 # Import models so SQLModel metadata registers all tables
@@ -24,9 +25,13 @@ async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle."""
     # In the background, so a slow link to Google never delays startup.
     warm = asyncio.create_task(auth.warm_google_oauth())
+    # Growing the swipe deck's catalogue (services/jobs.py, harvest.py).
+    background = jobs.start()
     async with mcp.session_manager.run():
         yield
     warm.cancel()
+    if background:
+        background.cancel()
 
 
 app = FastAPI(

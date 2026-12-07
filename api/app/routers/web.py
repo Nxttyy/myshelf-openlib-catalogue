@@ -9,6 +9,7 @@ and /books/{book_id} would otherwise swallow /books/recent.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlmodel import select
 
 from app.auth import get_current_user, require_user
@@ -107,10 +108,17 @@ async def recent_books(
     offset: int = Query(0, ge=0),
     viewer: User | None = Depends(get_current_user),
 ):
-    """Newest books across Dora, a page at a time (Explore, and the home page)."""
+    """Newest books across Dora, a page at a time (Explore, and the home page).
+    Books on someone's shelf, newest addition first: the catalogue also holds
+    books the background harvest saved for the swipe deck, which nobody added."""
+    added = (
+        select(UserBook.book_id, func.max(UserBook.created_at).label("at"))
+        .where(lists.owned(UserBook)).group_by(UserBook.book_id).subquery()
+    )
     books = (await session.exec(
         select(Book)
-        .order_by(Book.created_at.desc())  # type: ignore[attr-defined]
+        .join(added, added.c.book_id == Book.id)
+        .order_by(added.c.at.desc(), Book.id)
         .offset(offset)
         .limit(RECENT_PAGE_SIZE + 1)  # one extra tells us whether another page exists
     )).all()

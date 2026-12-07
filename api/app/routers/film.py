@@ -10,6 +10,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlmodel import select
 
 from app.auth import get_current_user, require_user
@@ -181,12 +182,17 @@ async def recent_films(
     viewer: User | None = Depends(get_current_user),
 ):
     """Newest films across Dora, a page at a time (Explore, and the home page).
-    Only films someone has on a public shelf."""
-    public = select(UserFilm.film_id).where(UserFilm.is_public == True, lists.owned(UserFilm))  # noqa: E712
+    Only films someone has on a public shelf, newest addition first (the
+    background harvest saves films nobody added, see services/harvest.py)."""
+    public = (
+        select(UserFilm.film_id, func.max(UserFilm.created_at).label("at"))
+        .where(UserFilm.is_public == True, lists.owned(UserFilm))  # noqa: E712
+        .group_by(UserFilm.film_id).subquery()
+    )
     films = (await session.exec(
         select(Film)
-        .where(Film.id.in_(public))
-        .order_by(Film.created_at.desc())  # type: ignore[attr-defined]
+        .join(public, public.c.film_id == Film.id)
+        .order_by(public.c.at.desc(), Film.id)
         .offset(offset)
         .limit(RECENT_PAGE_SIZE + 1)
     )).all()

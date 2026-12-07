@@ -57,7 +57,10 @@ async def lookup_isbn(isbn: str) -> SourceRecord | None:
 
 async def search(query: str, limit: int) -> list[SourceRecord]:
     params = {"q": query, "fields": _SEARCH_FIELDS, "limit": limit}
-    raw = await get_json(NAME, settings.OPENLIBRARY_SEARCH_URL, params)
+    return _records(await get_json(NAME, settings.OPENLIBRARY_SEARCH_URL, params))
+
+
+def _records(raw) -> list[SourceRecord]:
     records = []
     for doc in (raw.get("docs") or []) if isinstance(raw, dict) else []:
         key = doc.get("key")
@@ -68,6 +71,20 @@ async def search(query: str, limit: int) -> list[SourceRecord]:
                 doc[field] = doc[field][:cap]
         records.append(SourceRecord(provider=NAME, external_id=key, kind="work", payload=doc, url=f"{SITE}{key}"))
     return records
+
+
+async def subject_works(subject: str, offset: int, limit: int) -> list[SourceRecord]:
+    """Works on a subject, most read first (search sort=readinglog), in the
+    same shape as title search results."""
+    params = {"q": f'subject:"{subject}"', "sort": "readinglog", "fields": _SEARCH_FIELDS, "limit": limit, "offset": offset}
+    raw = await get_json(NAME, settings.OPENLIBRARY_SEARCH_URL, params)
+    return _records(raw)
+
+
+async def work_description(key: str) -> str | None:
+    """A work's description ("/works/OL1W"), which search results lack."""
+    raw = await get_json(NAME, f"{SITE}{key}.json")
+    return _text(raw.get("description")) if isinstance(raw, dict) else None
 
 
 def hit(record: SourceRecord) -> dict:
@@ -197,6 +214,9 @@ def _normalize_work(doc: dict) -> dict:
     f = empty_fields()
     f["title"] = doc.get("title")
     f["subtitle"] = doc.get("subtitle")
+    # Not a search field: the harvester (services/harvest.py) adds the work
+    # record's description to the doc it stores.
+    f["description"] = _text(doc.get("description"))
     names = doc.get("author_name") or []
     keys = doc.get("author_key") or []
     f["authors"] = [

@@ -5,7 +5,9 @@ tags the deck matches on. The deck itself orders the cards as you swipe
 (right: close to this one, left: far from it), so this only picks the pool
 and puts the likeliest first.
 
-No model, no LLM: a candidate scores by how much its tags and makers overlap
+The catalogue grows in the background (services/harvest.py), so candidates
+are sampled: a few hundred sharing a genre the person has most of, and some
+from anywhere. No model, no LLM: a candidate scores by how much its tags and makers overlap
 what the person owns (weighted like services/taste.py: loved and finished
 count more), plus a little for being well rated. A slice of the pool is
 random so the deck never only shows more of the same.
@@ -22,6 +24,7 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import array
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -37,7 +40,8 @@ Kind = Literal["books", "films"]
 
 POOL = 40  # cards per deck
 RANDOM_SHARE = 0.3  # of the pool, drawn at random from the rest
-CANDIDATES = 600  # read from the catalogue before scoring
+CANDIDATES = 400  # near their taste, read before scoring (+ half as many from anywhere)
+GENRES_NEAR = 6  # their most shelved genres, for the "near" candidates
 PASSED_KEEP = 2000  # per kind; the oldest passes are forgotten
 STATUS_WEIGHT = {"read": 1.0, "reading": 0.8, "unread": 0.4}
 
@@ -69,8 +73,9 @@ def film_tags(f: Film) -> list[str]:
 
 
 def book_tags(b: Book) -> list[str]:
-    """The book's subjects, cleaned: lower case, short, no shelving noise."""
-    out: list[str] = []
+    """The book's genres (services/genres.py), the words two books most often
+    share, then its own subjects, cleaned: lower case, short, no shelving noise."""
+    out: list[str] = list(b.genres or [])
     for s in b.subjects or []:
         name = (s.get("name") if isinstance(s, dict) else str(s or "")).strip().lower()
         name = re.sub(r"\s*\(.*?\)\s*", " ", name).strip()
@@ -78,7 +83,7 @@ def book_tags(b: Book) -> list[str]:
             continue
         if name not in out:
             out.append(name)
-        if len(out) == 8:
+        if len(out) >= 10:
             break
     return out
 
@@ -154,16 +159,25 @@ async def deck(session: AsyncSession, user: User, kind: Kind) -> list[dict]:
             by_maker.setdefault(m, []).append(it.title)
 
     # Candidates: not theirs in any way (shelf, list), not passed, with art.
+    # Some near their taste (sharing a genre they have most of), some from
+    # anywhere, so a big catalogue is sampled, not read whole.
     has_entry = select(fk).where(Entry.user_id == user.id)
     q = select(Item).where(Item.id.not_in(has_entry))
     skip = passed(user, kind)
     if skip:
         q = q.where(Item.id.not_in([UUID(i) for i in skip]))
     if kind == "films":
-        q = q.where(Film.type == "movie", Film.poster_url.is_not(None)).order_by(Film.imdb_votes.desc().nulls_last())
+        q = q.where(Film.type == "movie", Film.poster_url.is_not(None))
+        popular = Film.imdb_votes.desc().nulls_last()
     else:
-        q = q.where(func.jsonb_array_length(Book.covers) > 0).order_by(Book.created_at.desc())
-    cands = (await session.exec(q.limit(CANDIDATES))).all()
+        q = q.where(func.jsonb_array_length(Book.covers) > 0)
+        popular = func.random()  # no popularity for books yet
+    top = [g for g, _ in Counter(g for it, _ in mine for g in it.genres or []).most_common(GENRES_NEAR)]
+    near = (await session.exec(
+        q.where(Item.genres.op("?|")(array(top))).order_by(popular).limit(CANDIDATES)
+    )).all() if top else (await session.exec(q.order_by(popular).limit(CANDIDATES))).all()
+    anywhere = (await session.exec(q.order_by(func.random()).limit(CANDIDATES // 2))).all()
+    cands = list({it.id: it for it in [*near, *anywhere]}.values())
 
     total_t = sum(tag_w.values()) or 1.0
     total_m = sum(maker_w.values()) or 1.0
@@ -194,6 +208,8 @@ async def deck(session: AsyncSession, user: User, kind: Kind) -> list[dict]:
             "item": it,
             "tags": tags_of(it),
             "shelf": sorted({t for m in makers_of(it) for t in by_maker.get(m, [])}),
+            # False only when IMDb was asked and has no videos for it.
+            "trailer": kind == "films" and not ((it.videos or {}).get("checked_at") and not (it.videos or {}).get("items")),
         }
         for it in pool
     ]

@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     # OMDb (films). The key stays on the server; film routes return 503 without it.
     OMDB_API_KEY: str | None = None
     OMDB_BASE_URL: str = "https://www.omdbapi.com/"
+    # New York Times Books API (developer.nytimes.com), a feed of best
+    # sellers for the swipe deck's pool. Without it the NYT job is skipped.
+    NYT_API_KEY: str | None = None
+    # The background jobs that grow the catalogue for the swipe deck
+    # (services/jobs.py). One process runs them (a Postgres advisory lock
+    # picks it). Turn off on a dev machine that shares production's OMDb key.
+    BACKGROUND_JOBS: bool = True
+    # OMDb requests the film harvester may spend a day, of the key's 1,000.
+    HARVEST_FILMS_PER_DAY: int = 200
+    # New books the Open Library harvester adds a day.
+    HARVEST_BOOKS_PER_DAY: int = 200
     DATABASE_URL: str
 
     # Auth

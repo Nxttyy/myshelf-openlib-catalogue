@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
 from app.models.book import Book, BookIdentifier, BookSource
+from app.services.genres import genres_from
 from app.services.isbn import isbn_identifiers, normalize_isbn, to_isbn13
 from app.services.sources import MANUAL, PROVIDERS, ProviderError, SourceRecord, normalize
 from app.services.sources.base import add_identifiers
@@ -106,6 +107,7 @@ def merge_sources(book: Book, sources: list[BookSource]) -> None:
         for key, value in fields["extra"].items():
             extra.setdefault(key, value)
     book.subjects = subjects
+    book.genres = genres_from(subjects)
     book.identifiers = identifiers
     book.isbns = identifiers.get("isbn_13", []) + identifiers.get("isbn_10", [])
     book.extra = extra
