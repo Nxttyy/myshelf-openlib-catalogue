@@ -17,11 +17,15 @@ function mkTone([r, g, b]: number[]): Tone {
 }
 
 const FALLBACK = mkTone([120, 100, 80])
+const hexTone = (h: string) => { const n = parseInt(h.slice(1), 16); return mkTone([n >> 16 & 255, n >> 8 & 255, n & 255]) }
 
-export function useTone(src: string | null): Tone {
-  const [t, setT] = useState<Tone>(() => (src && cache[src]) || FALLBACK)
+/** `fallback` (a hex colour, e.g. the typographic jacket's) stands in when
+    there's no image or it can't be read. */
+export function useTone(src: string | null, fallback?: string): Tone {
+  const FALLBACK_ = fallback ? hexTone(fallback) : FALLBACK
+  const [t, setT] = useState<Tone>(() => (src && cache[src]) || FALLBACK_)
   useEffect(() => {
-    if (!src) { setT(FALLBACK); return }
+    if (!src) { setT(FALLBACK_); return }
     if (cache[src]) { setT(cache[src]); return }
     let live = true
     const img = new Image()
@@ -44,7 +48,7 @@ export function useTone(src: string | null): Tone {
     }
     img.src = src
     return () => { live = false }
-  }, [src])
+  }, [src, fallback])
   return t
 }
 

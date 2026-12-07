@@ -20,6 +20,12 @@ class User(SQLModel, table=True):
     password: str
     is_google_user: bool = Field(default=False)
     is_profile_public: bool = Field(default=True)
+    # The swipe deck's memory (services/picks.py): {"passed": {"films":
+    # [id, ...], "books": [id, ...]}}, newest last.
+    rec_state: dict = Field(
+        default_factory=dict,
+        sa_column=Column(sa.dialects.postgresql.JSONB, nullable=False, server_default="{}"),
+    )
 
     created_at: datetime = Field(
         default_factory=datetime.utcnow,

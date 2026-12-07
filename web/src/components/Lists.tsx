@@ -33,7 +33,7 @@ function view(it: ListItem) {
   return { title: b.title, by: b.authors?.[0]?.name ?? null, year: yearOf(b.publish_date), meta: b.number_of_pages ? `${b.number_of_pages} pages` : null }
 }
 
-function Art({ it, w }: { it: ListItem; w: number }) {
+export function ListArt({ it, w }: { it: ListItem; w: number }) {
   return it.film ? <Poster f={it.film} w={w} hover={false} /> : <Cover b={coverFromBook(it.book!)} w={w} tilt={false} />
 }
 
@@ -98,7 +98,7 @@ export default function ListSheet() {
                 const v = view(it)
                 return (
                   <div className="pk-row" key={itemId(it)}>
-                    <span className="th"><Art it={it} w={46} /></span>
+                    <span className="th"><ListArt it={it} w={46} /></span>
                     <span className="t"><b>{v.title}</b><i>{[v.by, v.year, v.meta].filter(Boolean).join(' · ')}</i></span>
                     <button className="f-btn f-btn--ghost done" onClick={() => done(it)}>
                       <Icon name="check" size={14} sw={2} /> {kind === 'film' ? 'Watched' : 'Got it'}
@@ -144,7 +144,7 @@ export function ListGrid({ kind }: { kind: ListKind }) {
               onClick={(e) => { e.stopPropagation(); remove.mutate({ kind, id: itemId(it) }); buzz(8) }}>
               <Icon name="bookmark" size={16} sw={1.8} />
             </button>
-            <div className="pk-cellart"><Art it={it} w={168} /></div>
+            <div className="pk-cellart"><ListArt it={it} w={168} /></div>
             <div className="meta"><div className="ttl">{v.title}</div><div className="aut">{[v.by, v.year].filter(Boolean).join(' · ')}</div></div>
           </div>
         )

@@ -171,6 +171,19 @@ function Theater({ it, onClose }: { it: TrailerItem; onClose: () => void }) {
   )
 }
 
+/** The play chip on a swipe card (folio/trailer.jsx TrailerChip). Stops the
+    pointer so pressing it doesn't start a drag. */
+export function TrailerChip({ f }: { f: Film }) {
+  const open = useOpenTrailer()
+  return (
+    <button className="tr-chip" aria-label={'Play the trailer for ' + f.title}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); open(trailerItem(f)) }}>
+      <span className="pl"><Play size={12} /></span>Trailer
+    </button>
+  )
+}
+
 /** "Watch the trailer" under the film record's header. */
 export function TrailerBanner({ f, own = false }: { f: Film; own?: boolean }) {
   const open = useOpenTrailer()

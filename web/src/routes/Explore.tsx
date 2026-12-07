@@ -1,4 +1,5 @@
-/* Explore: newest books (or films) across Dora: the explore view in
+/* Explore: the swipe deck (components/PickDeck.tsx) for signed-in people,
+   then the newest books (or films) across Dora: the explore view in
    folio/desktop-app-v2.jsx and FilmExplore in folio/films-v2.jsx, reflowed
    for phones by styles/mobile.css. More pages load as you near the bottom. */
 
@@ -7,6 +8,7 @@ import { useRecentBooks } from '../api/queries'
 import type { CatalogEntry, FilmCatalogEntry } from '../api/types'
 import { CatalogGrid } from '../components/CatalogGrid'
 import { FilmCatalogGrid } from '../components/FilmViews'
+import PickDeck from '../components/PickDeck'
 import { useMedia } from '../lib/media'
 import { useOverlay } from '../lib/overlay'
 import { useInView } from '../lib/useInView'
@@ -25,6 +27,7 @@ function BookExplore() {
   const status = isPending ? 'Loading…' : isError ? "Couldn't load books. Pull to refresh or try again." : isFetchingNextPage ? 'Loading more…' : null
   return (
     <div className="f-rise">
+      <PickDeck kind="book" />
       <Masthead label="Community" text="The newest books added across Dora." pick="cover" />
       <CatalogGrid entries={entries} onOpen={(e: CatalogEntry) => open(e.book.id)} />
       <div ref={sentinel} />
@@ -44,6 +47,7 @@ function FilmExplore() {
     : !entries.length ? 'No films yet. Add the first one.' : null
   return (
     <div className="f-rise">
+      <PickDeck kind="film" />
       <Masthead label="Community · Films" text="The newest films added across Dora." pick="poster" />
       <FilmCatalogGrid entries={entries} onOpen={(e: FilmCatalogEntry) => open(e.film.id)} />
       <div ref={sentinel} />

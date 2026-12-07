@@ -1108,6 +1108,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/picks/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pick Deck */
+        get: operations["pick_deck_picks__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/picks/{kind}/{item_id}/pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pass Pick
+         * @description Left swipe: not for me. It won't be dealt again.
+         */
+        put: operations["pass_pick_picks__kind___item_id__pass_put"];
+        post?: never;
+        /** Unpass Pick */
+        delete: operations["unpass_pick_picks__kind___item_id__pass_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/picks/{kind}/{item_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Seen Pick
+         * @description Up swipe: already seen / read, into the library as such.
+         */
+        put: operations["seen_pick_picks__kind___item_id__seen_put"];
+        post?: never;
+        /** Unseen Pick */
+        delete: operations["unseen_pick_picks__kind___item_id__seen_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/og/book/{book_id}": {
         parameters: {
             query?: never;
@@ -1849,6 +1908,23 @@ export interface components {
             token: string;
             /** New Password */
             new_password: string;
+        };
+        /** PickCard */
+        PickCard: {
+            film?: components["schemas"]["FilmRead"] | null;
+            book?: components["schemas"]["BookRead"] | null;
+            /** Tags */
+            tags: string[];
+            /**
+             * Shelf
+             * @default []
+             */
+            shelf: string[];
+        };
+        /** PicksRead */
+        PicksRead: {
+            /** Cards */
+            cards: components["schemas"]["PickCard"][];
         };
         /** PresignBatchRequest */
         PresignBatchRequest: {
@@ -3995,6 +4071,165 @@ export interface operations {
         };
     };
     shelve_from_list_lists__kind___item_id__shelve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pick_deck_picks__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicksRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pass_pick_picks__kind___item_id__pass_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpass_pick_picks__kind___item_id__pass_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seen_pick_picks__kind___item_id__seen_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unseen_pick_picks__kind___item_id__seen_delete: {
         parameters: {
             query?: never;
             header?: never;
