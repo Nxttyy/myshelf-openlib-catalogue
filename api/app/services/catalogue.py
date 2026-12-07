@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
 from app.models.book import Book, BookIdentifier, BookSource
+from app.services import media
 from app.services.genres import genres_from
 from app.services.isbn import isbn_identifiers, normalize_isbn, to_isbn13
 from app.services.sources import MANUAL, PROVIDERS, ProviderError, SourceRecord, normalize
@@ -244,6 +245,7 @@ async def _save(session: AsyncSession, records: list[SourceRecord], book: Book |
         await recompute(session, touched_book)
     await session.commit()
     await session.refresh(book)
+    media.copy_soon(book)  # the cover into our bucket, in the background
     return book
 
 

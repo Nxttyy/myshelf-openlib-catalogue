@@ -1,8 +1,9 @@
 /* The swipe deck on Explore (folio/pick.jsx PickDeck). Right: add to the
    watchlist / wishlist, and the next card is close to this one with one
    thing changed. Left: not for me, and the next card is as far from it as
-   the pool allows. Up: already seen / read, into the library. Tap turns the
-   card over. The pool comes from our own catalogue (api/app/services/
+   the pool allows. Up: already seen / read, into the library. Down: skip,
+   not now; nothing is saved or learned, and it can come up again in a later
+   deck. Tap turns the card over. The pool comes from our own catalogue (api/app/services/
    picks.py); the ordering below runs here, on its tags, as in the design.
 
    Left out of the design: the "save right swipes?" prompt and the ask bar
@@ -109,7 +110,7 @@ function pickNext(cur: Card | null, dir: Dir, seen: string[], pool: Card[]): Car
   }
   return [...sc].sort((a, b) => a[1] - b[1])[0][0]
 }
-type Dir = 'left' | 'right' | 'up'
+type Dir = 'left' | 'right' | 'up' | 'down'
 type Why = { dir: Dir | 'new' | 'wild'; text: string; sub?: string } | null
 function whyOf(from: Card | null, to: Card | null, dir: Dir): Why {
   if (!from || !to) return null
@@ -118,6 +119,7 @@ function whyOf(from: Card | null, to: Card | null, dir: Dir): Why {
   if (to.slot === 'wild') return { dir: 'wild', text: 'A wild card' }
   if (dir === 'left') return { dir, text: 'Far from ' + from.title }
   const sub = shared(from, to).slice(0, 2).map(tagName).join(', ')
+  if (dir === 'down') return { dir, text: 'After ' + from.title }
   return { dir, text: (dir === 'up' ? 'After ' : 'Close to ') + from.title, sub }
 }
 
@@ -130,7 +132,7 @@ function Art({ c, w }: { c: Card; w: number }) {
   return <Cover b={{ ...coverFromBook(c.book!), imageUrl: null }} w={w} tilt={false} flat />
 }
 
-const WHY_ICON = { right: 'heart', up: 'check', left: 'close', new: 'sparkle', wild: 'zap' } as const
+const WHY_ICON = { right: 'heart', up: 'check', down: 'skip', left: 'close', new: 'sparkle', wild: 'zap' } as const
 
 type FaceProps = {
   c: Card; why: Why; w: number; flip?: boolean; sx?: number; saved?: boolean
@@ -202,6 +204,7 @@ function Coach({ kind, onDone }: { kind: ListKind; onDone: () => void }) {
       <div className="tip r"><Icon name="heart" size={14} /> Right: add to {LIST_NAME[kind].toLowerCase()}</div>
       <div className="tip l"><Icon name="close" size={14} /> Left: not for me</div>
       <div className="tip u"><Icon name="eye" size={14} /> Up: {seen.toLowerCase()}</div>
+      <div className="tip d"><Icon name="skip" size={14} /> Down: skip for now</div>
       <div className="tip t">Tap a card to turn it over</div>
       <button className="f-btn f-btn--amber go" onClick={(e) => { e.stopPropagation(); onDone() }}>Start</button>
     </div>
@@ -269,7 +272,7 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
   const commit = useCallback((dir: Dir) => {
     if (busy.current || !st.cur) return
     if (coach) endCoach()
-    busy.current = true; setFly(dir); setFlip(false); buzz(dir === 'up' ? [8, 40, 12] : 10)
+    busy.current = true; setFly(dir); setFlip(false); buzz(dir === 'up' ? [8, 40, 12] : dir === 'down' ? 6 : 10)
     const cur = st.cur, nx = dir === 'left' ? nextL : nextR
     setTimeout(() => {
       let added = false, loved = false
@@ -280,13 +283,14 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
       if (dir === 'right' && cur.slot !== 'taste') { love.mutate({ kind, id: cur.id, on: true, slot: cur.slot }); loved = true }
       // dealt as far from the card before it: passing on it says less
       if (dir === 'left') pass.mutate({ kind, id: cur.id, on: true, far: st.far })
+      // down: skip, nothing saved or learned
       if (dir === 'up') {
         seenM.mutate({ kind, id: cur.id, on: true })
         toast(cur.title + (kind === 'film' ? ' marked watched.' : ' marked read.'))
       }
       setSt((s) => ({ cur: nx, seen: nx ? [...s.seen, nx.id] : s.seen, hist: [...s.hist, { card: cur, dir, added, loved, why: s.why, far: s.far }], why: whyOf(cur, nx, dir), far: dir === 'left' }))
       setFly(null); setDrag(null); busy.current = false
-    }, dir === 'up' ? 360 : 260)
+    }, dir === 'up' ? 360 : dir === 'down' ? 320 : 260)
   }, [st, nextR, nextL, coach, mine])
 
   function undo() {
@@ -310,6 +314,7 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
       if (e.key === 'ArrowRight') { e.preventDefault(); commit('right') }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); commit('left') }
       else if (e.key === 'ArrowUp') { e.preventDefault(); commit('up') }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); commit('down') }
       else if (e.key === ' ') { e.preventDefault(); setFlip((f) => !f); buzz(6) }
       else if (e.key === 'z' || e.key === 'Backspace') undo()
     }
@@ -324,12 +329,13 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
     g.current = { x: e.clientX, y: e.clientY, top: e.clientY - r.top < r.height / 2, h: [[e.clientX, e.clientY, performance.now()]], over: false }
     setDrag({ dx: 0, dy: 0, top: g.current.top })
   }
-  const dirOf = (dx: number, dy: number): Dir | null => (dy < -14 && -dy > Math.abs(dx) * 1.1) ? 'up' : dx > 14 ? 'right' : dx < -14 ? 'left' : null
+  const dirOf = (dx: number, dy: number): Dir | null =>
+    (dy < -14 && -dy > Math.abs(dx) * 1.1) ? 'up' : (dy > 14 && dy > Math.abs(dx) * 1.1) ? 'down' : dx > 14 ? 'right' : dx < -14 ? 'left' : null
   function move(e: RPointerEvent<HTMLDivElement>) {
     const G = g.current; if (!G) return
     const dx = e.clientX - G.x, dy = e.clientY - G.y
     G.h.push([e.clientX, e.clientY, performance.now()]); if (G.h.length > 6) G.h.shift()
-    const d = dirOf(dx, dy), over = d === 'up' ? -dy > TH : Math.abs(dx) > TH
+    const d = dirOf(dx, dy), over = d === 'up' ? -dy > TH : d === 'down' ? dy > TH : Math.abs(dx) > TH
     if (over !== G.over) { G.over = over; if (over) buzz(6) }
     setDrag({ dx, dy, top: G.top })
   }
@@ -340,18 +346,22 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
     if (Math.abs(dx) < 6 && Math.abs(dy) < 6) { setDrag(null); setFlip((f) => !f); buzz(6); return }
     const d = dirOf(dx, dy)
     if (d === 'up' && (-dy > TH || (vy < -0.5 && -dy > 36))) commit('up')
+    else if (d === 'down' && (dy > TH || (vy > 0.5 && dy > 36))) commit('down')
     else if ((d === 'left' || d === 'right') && (Math.abs(dx) > TH || (Math.abs(vx) > 0.5 && Math.abs(dx) > 36))) commit(d)
     else setDrag(null)
   }
 
   const dx = drag ? drag.dx : 0, dy = drag ? drag.dy : 0, sgn = drag && !drag.top ? -1 : 1
   const lean = fly || (drag ? dirOf(dx, dy) : null)
-  const p = lean === 'up' ? Math.min(1, -dy / TH) : Math.min(1, Math.abs(dx) / TH)
+  const p = lean === 'up' ? Math.min(1, -dy / TH) : lean === 'down' ? Math.min(1, dy / TH) : Math.min(1, Math.abs(dx) / TH)
   let tf: string, tr: string
   if (fly === 'up') { tf = `translate(${dx * 0.4}px,${-cw * 2.2}px) scale(1.06) rotate(${dx * 0.02}deg)`; tr = 'transform 380ms cubic-bezier(.5,-0.25,.6,1), opacity 380ms' }
+  else if (fly === 'down') { tf = `translate(${dx * 0.4}px,${cw * 2}px) scale(.96) rotate(${dx * 0.02}deg)`; tr = 'transform 320ms cubic-bezier(.5,0,.75,0), opacity 320ms' }
   else if (fly) { const d = fly === 'right' ? 1 : -1; tf = `translate(${d * cw * 1.7}px,${dy + 30}px) rotate(${d * 26 * sgn}deg)`; tr = 'transform 300ms cubic-bezier(.25,.6,.35,1)' }
   else if (back === 'up') { tf = `translateY(${-cw * 2}px) scale(1.06)`; tr = 'none' }
+  else if (back === 'down') { tf = `translateY(${cw * 2}px) scale(.96)`; tr = 'none' }
   else if (back) { const d = back === 'right' ? 1 : -1; tf = `translate(${d * cw * 1.5}px,-20px) rotate(${d * 20}deg)`; tr = 'none' }
+  else if (drag && lean === 'down') { tf = `translate(${dx * 0.5}px,${dy}px) scale(${1 - p * 0.03})`; tr = 'none' }
   else if (drag && lean === 'up') { tf = `translate(${dx * 0.5}px,${dy}px) scale(${1 + p * 0.05})`; tr = 'none' }
   else if (drag) { tf = `translate(${dx}px,${dy * 0.3}px) rotate(${dx * 0.065 * sgn}deg)`; tr = 'none' }
   else { tf = 'none'; tr = 'transform 460ms cubic-bezier(.3,1.45,.5,1)' }
@@ -373,15 +383,16 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
             <div className="pk-card pk-deep"><CardBack /></div>
             <div className="pk-card pk-under" style={{ transform: `translateY(${-(1 - under) * 260}px) scale(${under})` }}>
               <div className={'pk-layer' + (!lean ? ' on' : '')}><CardBack /></div>
-              {nextR && <div className={'pk-layer' + (lean === 'right' || lean === 'up' ? ' on' : '')}><Face c={nextR} w={cw} why={whyOf(cur, nextR, lean === 'up' ? 'up' : 'right')} /></div>}
+              {nextR && <div className={'pk-layer' + (lean === 'right' || lean === 'up' || lean === 'down' ? ' on' : '')}><Face c={nextR} w={cw} why={whyOf(cur, nextR, lean === 'up' || lean === 'down' ? lean : 'right')} /></div>}
               {nextL && <div className={'pk-layer' + (lean === 'left' ? ' on' : '')}><Face c={nextL} w={cw} why={whyOf(cur, nextL, 'left')} /></div>}
             </div>
-            <div key={cur.id} className={'pk-card pk-top' + (drag ? ' held' : '') + (fly === 'up' ? ' gone' : '') + (coach ? ' demo' : '')} style={{ transform: tf, transition: tr }}
+            <div key={cur.id} className={'pk-card pk-top' + (drag ? ' held' : '') + (fly === 'up' || fly === 'down' ? ' gone' : '') + (coach ? ' demo' : '')} style={{ transform: tf, transition: tr }}
               onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { g.current = null; setDrag(null) }}>
               <Face c={cur} w={cw} why={st.why} flip={flip} sx={dx} saved={isSaved(cur)} onPass={() => commit('left')} onLove={() => commit('right')} />
               <div className="pk-stamp l" style={{ opacity: lean === 'left' ? p : 0 }}>Not for me</div>
               <div className="pk-stamp r" style={{ opacity: lean === 'right' ? p : 0 }}>{LIST_NAME[kind]}</div>
               <div className="pk-stamp u" style={{ opacity: lean === 'up' ? p : 0 }}>{seenWord}</div>
+              <div className="pk-stamp d" style={{ opacity: lean === 'down' ? p : 0 }}>Skip</div>
             </div>
             {coach && <Coach kind={kind} onDone={endCoach} />}
           </> : (
@@ -401,6 +412,7 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
         <button className="pk-sm" onClick={undo} disabled={!st.hist.length} aria-label="Undo"><Icon name="undo" size={18} /></button>
         <div className="mid">
           <button className="pk-big no" onClick={() => commit('left')} disabled={!cur} aria-label="Not for me"><Icon name="close" size={26} /></button>
+          <button className="pk-skip" onClick={() => commit('down')} disabled={!cur} aria-label="Skip for now" title="Skip for now"><Icon name="skip" size={17} /></button>
           <button className="pk-mid seen" onClick={() => commit('up')} disabled={!cur} aria-label={seenWord}><Icon name="eye" size={20} /></button>
           <button className="pk-big yes" onClick={() => commit('right')} disabled={!cur} aria-label={'Add to ' + kn}><Icon name="heart" size={25} /></button>
         </div>
@@ -414,7 +426,7 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
           <b>{mine.length}</b>
         </button>
       </div>
-      <div className="pk-keys"><span><kbd>←</kbd> not for me</span><span><kbd>↑</kbd> {seenWord.toLowerCase()}</span><span><kbd>→</kbd> add to {kn}</span><span><kbd>space</kbd> details</span><span><kbd>z</kbd> undo</span></div>
+      <div className="pk-keys"><span><kbd>←</kbd> not for me</span><span><kbd>↑</kbd> {seenWord.toLowerCase()}</span><span><kbd>→</kbd> add to {kn}</span><span><kbd>↓</kbd> skip</span><span><kbd>space</kbd> details</span><span><kbd>z</kbd> undo</span></div>
     </div>
   )
 }

@@ -23,6 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
 from app.models.film import Film
+from app.services import media
 
 # Movies and series only; episodes and games aren't shelf material.
 FILM_TYPES = {"movie", "series"}
@@ -214,6 +215,7 @@ async def persist_film(session: AsyncSession, raw: dict) -> Film:
     session.add(film)
     await session.commit()
     await session.refresh(film)
+    media.copy_soon(film)  # the poster into our bucket, in the background
     return film
 
 

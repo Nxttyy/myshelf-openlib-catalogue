@@ -3,9 +3,9 @@ Our own copies of catalogue images: book covers (Open Library, Google, NYT)
 and film posters (OMDb's, on Amazon), kept in the public media bucket and
 served from MEDIA_PUBLIC_URL, so pages don't load images from the providers.
 
-Copied by a background sweep (services/jobs.py, every few minutes, so new
-books and films are covered soon after they're saved) or all at once with
-`python -m scripts.mirror_media`.
+Copied when a book or film is saved (copy_soon, in the background, so the
+save isn't slowed down), with a daily sweep (services/jobs.py) retrying the
+few copies that failed; or all at once with `python -m scripts.mirror_media`.
 
 The provider URLs stay in books.covers / films.poster_url, untouched by
 this: they're what merging sources and OMDb refreshes write. `media` records
@@ -163,6 +163,68 @@ async def copy_poster(client: httpx.AsyncClient, film: Film) -> bool:
     return True
 
 
+# ── On save ──────────────────────────────────────────────────────────────────
+
+_pending: set[tuple[str, object]] = set()
+_tasks: set[asyncio.Task] = set()  # held so they aren't garbage-collected mid-run
+_sem: asyncio.Semaphore | None = None
+
+
+def _client() -> httpx.AsyncClient:
+    headers = {"User-Agent": f"Dora/0.1 (+mailto:{settings.CONTACT_EMAIL})"}
+    return httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, headers=headers)
+
+
+def _needs_copy(row) -> bool:
+    if isinstance(row, Book):
+        if row.cover_s3_key:  # their own upload, in our storage already
+            return False
+        origin, m = cover_origin(row.covers), (row.media or {}).get("cover") or {}
+        return bool(origin) and not (m.get("from") == origin and m.get("l"))
+    origin, m = row.poster_url, (row.media or {}).get("poster") or {}
+    return bool(origin) and not (m.get("from") == origin and m.get("key"))
+
+
+async def _copy_one(Model, row_id) -> None:
+    global _sem
+    _sem = _sem or asyncio.Semaphore(PARALLEL)
+    async with _sem:
+        async with AsyncSession(engine) as session:
+            row = await session.get(Model, row_id)
+            if row is None or not _needs_copy(row):
+                return
+            async with _client() as client:
+                await (copy_cover if Model is Book else copy_poster)(client, row)
+            flag_modified(row, "media")
+            session.add(row)
+            await session.commit()
+
+
+def copy_soon(row) -> None:
+    """Copy a just-saved book's cover or film's poster to our bucket, in the
+    background. Call after the commit; does nothing when it's copied already.
+    A failed copy is left for the daily sweep."""
+    if not storage.media_configured() or not _needs_copy(row):
+        return
+    Model = Book if isinstance(row, Book) else Film
+    key = (Model.__name__, row.id)
+    if key in _pending:
+        return
+    _pending.add(key)
+
+    async def run():
+        try:
+            await _copy_one(Model, key[1])
+        except Exception as exc:
+            _log(f"{key[0]} {key[1]}: {exc!r}")
+        finally:
+            _pending.discard(key)
+
+    task = asyncio.get_running_loop().create_task(run())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
 # ── The sweep ────────────────────────────────────────────────────────────────
 
 
@@ -183,8 +245,7 @@ async def sweep(limit: int = 200) -> dict:
         return {"covers": 0, "posters": 0}
     done = {"covers": 0, "posters": 0}
     sem = asyncio.Semaphore(PARALLEL)
-    headers = {"User-Agent": f"Dora/0.1 (+mailto:{settings.CONTACT_EMAIL})"}
-    async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, headers=headers) as client:
+    async with _client() as client:
         for Model, field, current, copy, name in (
             (Book, "cover", literal_column("coalesce(covers->0->>'large', covers->0->>'medium', covers->0->>'small')"), copy_cover, "covers"),
             (Film, "poster", Film.poster_url, copy_poster, "posters"),
