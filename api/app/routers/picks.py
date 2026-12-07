@@ -31,7 +31,7 @@ async def pick_deck(kind: Kind, session: SessionDep, me: User = Depends(require_
         PickCard(
             film=FilmRead.model_validate(c["item"]) if kind == "films" else None,
             book=BookRead.model_validate(c["item"]) if kind == "books" else None,
-            tags=c["tags"], shelf=c["shelf"], trailer=c["trailer"],
+            tags=c["tags"], shelf=c["shelf"], trailer=c["trailer"], slot=c["slot"], new_tag=c["new_tag"],
         )
         for c in cards
     ])
@@ -43,16 +43,33 @@ async def _exists(session: SessionDep, kind: Kind, item_id: UUID) -> None:
 
 
 @router.put("/{kind}/{item_id}/pass")
-async def pass_pick(kind: Kind, item_id: UUID, session: SessionDep, me: User = Depends(require_user)):
-    """Left swipe: not for me. It won't be dealt again."""
+async def pass_pick(kind: Kind, item_id: UUID, session: SessionDep, far: bool = False, me: User = Depends(require_user)):
+    """Left swipe: not for me. It won't be dealt again. `far`: the card was
+    dealt as far from the one before (after a left swipe), so passing on it
+    says less about taste."""
     await _exists(session, kind, item_id)
-    await picks.set_passed(session, me, kind, item_id, True)
+    await picks.set_passed(session, me, kind, item_id, True, far)
     return {"ok": True}
 
 
 @router.delete("/{kind}/{item_id}/pass")
 async def unpass_pick(kind: Kind, item_id: UUID, session: SessionDep, me: User = Depends(require_user)):
     await picks.set_passed(session, me, kind, item_id, False)
+    return {"ok": True}
+
+
+@router.put("/{kind}/{item_id}/love")
+async def love_pick(kind: Kind, item_id: UUID, slot: Literal["new", "wild"], session: SessionDep, me: User = Depends(require_user)):
+    """A right swipe on a "new taste" or "wild card" card. The save itself
+    goes through /lists; this only notes it was a surprise, which counts extra."""
+    await _exists(session, kind, item_id)
+    await picks.set_loved(session, me, kind, item_id, slot)
+    return {"ok": True}
+
+
+@router.delete("/{kind}/{item_id}/love")
+async def unlove_pick(kind: Kind, item_id: UUID, session: SessionDep, me: User = Depends(require_user)):
+    await picks.set_loved(session, me, kind, item_id, None)
     return {"ok": True}
 
 

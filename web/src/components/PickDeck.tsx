@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { useMe } from '../api/me'
-import { usePass, usePicks, useSeen } from '../api/picks'
+import { useLove, usePass, usePicks, useSeen } from '../api/picks'
 import { itemsOf, LIST_NAME, useLists, useRemoveFromList, useSaveToList, type ListKind } from '../api/lists'
 import type { Book, Film, PickCard } from '../api/types'
 import { coverFromBook, jacketFor, PALETTES } from '../lib/covers'
@@ -40,6 +40,8 @@ type Card = {
   rows: [string, string][]
   shelf: string[]
   trailer: boolean
+  slot: 'taste' | 'new' | 'wild'
+  newTag: string | null
   film: Film | null
   book: Book | null
 }
@@ -55,6 +57,8 @@ const langName = (code: string | null | undefined) => {
   try { langNames ??= new Intl.DisplayNames(['en'], { type: 'language' }); return langNames.of(code) ?? code } catch { return code }
 }
 
+const slotOf = (c: PickCard): Card['slot'] => (c.slot === 'new' || c.slot === 'wild' ? c.slot : 'taste')
+
 function toCard(c: PickCard): Card {
   if (c.film) {
     const f = c.film
@@ -66,7 +70,7 @@ function toCard(c: PickCard): Card {
         ['Starring', f.actors], ['Written by', f.writer], ['Awards', f.awards],
         ['Country', f.country], ['Language', f.language],
       ] as [string, string | null | undefined][]).filter((r): r is [string, string] => !!r[1]),
-      shelf: c.shelf ?? [], trailer: !!c.trailer, film: f, book: null,
+      shelf: c.shelf ?? [], trailer: !!c.trailer, slot: slotOf(c), newTag: c.new_tag ?? null, film: f, book: null,
     }
   }
   const b = c.book!, cov = b.covers?.[0]
@@ -78,7 +82,7 @@ function toCard(c: PickCard): Card {
       ['Publisher', b.publishers?.[0]?.name], ['Pages', b.number_of_pages ? String(b.number_of_pages) : null],
       ['Language', langName(b.language)], ['ISBN', b.isbns?.[0]],
     ] as [string, string | null | undefined][]).filter((r): r is [string, string] => !!r[1]),
-    shelf: c.shelf ?? [], trailer: false, film: null, book: b,
+    shelf: c.shelf ?? [], trailer: false, slot: slotOf(c), newTag: c.new_tag ?? null, film: null, book: b,
   }
 }
 
@@ -88,9 +92,14 @@ function sim(a: Card, b: Card) {
   const s = shared(a, b).length, u = a.tags.length + b.tags.length - s
   return (u ? s / u : 0) + (a.by && a.by === b.by ? 0.15 : 0)
 }
-// right: closest match, but never the same maker twice in a row; left: furthest away
+// right: closest match, but never the same maker twice in a row; left: furthest away.
+// Every EXPLORE_EVERY-th card comes from the deck's new-taste and wild cards,
+// so a run of right swipes can't keep them out.
+const EXPLORE_EVERY = 5
 function pickNext(cur: Card | null, dir: Dir, seen: string[], pool: Card[]): Card | null {
-  const left = pool.filter((x) => !seen.includes(x.id))
+  const unseen = pool.filter((x) => !seen.includes(x.id))
+  const odd = seen.length % EXPLORE_EVERY === EXPLORE_EVERY - 1 ? unseen.filter((x) => x.slot !== 'taste') : []
+  const left = odd.length ? odd : unseen
   if (!left.length || !cur) return left[0] ?? null
   const sc = left.map((x) => [x, sim(cur, x)] as const)
   if (dir !== 'left') {
@@ -101,9 +110,12 @@ function pickNext(cur: Card | null, dir: Dir, seen: string[], pool: Card[]): Car
   return [...sc].sort((a, b) => a[1] - b[1])[0][0]
 }
 type Dir = 'left' | 'right' | 'up'
-type Why = { dir: Dir; text: string; sub?: string } | null
+type Why = { dir: Dir | 'new' | 'wild'; text: string; sub?: string } | null
 function whyOf(from: Card | null, to: Card | null, dir: Dir): Why {
   if (!from || !to) return null
+  // Why it's in the deck at all, when that's the more telling thing
+  if (to.slot === 'new' && to.newTag) return { dir: 'new', text: 'Something new: ' + tagName(to.newTag) }
+  if (to.slot === 'wild') return { dir: 'wild', text: 'A wild card' }
   if (dir === 'left') return { dir, text: 'Far from ' + from.title }
   const sub = shared(from, to).slice(0, 2).map(tagName).join(', ')
   return { dir, text: (dir === 'up' ? 'After ' : 'Close to ') + from.title, sub }
@@ -117,6 +129,8 @@ function Art({ c, w }: { c: Card; w: number }) {
   if (c.film) return <Poster f={{ ...c.film, poster_url: null }} w={w} hover={false} />
   return <Cover b={{ ...coverFromBook(c.book!), imageUrl: null }} w={w} tilt={false} flat />
 }
+
+const WHY_ICON = { right: 'heart', up: 'check', left: 'close', new: 'sparkle', wild: 'zap' } as const
 
 type FaceProps = {
   c: Card; why: Why; w: number; flip?: boolean; sx?: number; saved?: boolean
@@ -139,7 +153,7 @@ function Face({ c, why, w, flip = false, sx = 0, saved, onPass, onLove }: FacePr
       <div className="pk-face">
         <div className="pk-art"><Art c={c} w={w} /></div>
         <div className="pk-sheen" style={{ backgroundPosition: (50 - sx * 0.12) + '% 0' }} />
-        {why && <div className={'pk-why ' + why.dir}><Icon name={why.dir === 'right' ? 'heart' : why.dir === 'up' ? 'check' : 'close'} size={11} /><span>{why.text}</span></div>}
+        {why && <div className={'pk-why ' + why.dir}><Icon name={WHY_ICON[why.dir]} size={11} /><span>{why.text}</span></div>}
         {c.rating && <div className="pk-score"><b>{c.rating}</b><span>IMDb</span></div>}
         <div className="pk-info">
           <div className="trow"><div className="tx"><h3>{c.title}</h3></div>{c.film && c.trailer && <TrailerChip f={c.film} />}</div>
@@ -211,17 +225,18 @@ export default function PickDeck({ kind }: { kind: ListKind }) {
   return <Deck key={dataUpdatedAt} kind={kind} pool={pool} restart={() => refetch()} restarting={isFetching} />
 }
 
-type Hist = { card: Card; dir: Dir; added: boolean; why: Why }
-type St = { cur: Card | null; seen: string[]; hist: Hist[]; why: Why }
+type Hist = { card: Card; dir: Dir; added: boolean; loved: boolean; why: Why; far: boolean }
+// far: the current card was dealt after a left swipe, as far from the last one
+type St = { cur: Card | null; seen: string[]; hist: Hist[]; why: Why; far: boolean }
 const TH = 96
 
 function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[]; restart: () => void; restarting: boolean }) {
   const toast = useToast()
   const lists = useLists()
   const save = useSaveToList(), unsave = useRemoveFromList()
-  const pass = usePass(), seenM = useSeen()
+  const pass = usePass(), seenM = useSeen(), love = useLove()
   const openList = useOpenList()
-  const [st, setSt] = useState<St>(() => ({ cur: pool[0] ?? null, seen: pool[0] ? [pool[0].id] : [], hist: [], why: null }))
+  const [st, setSt] = useState<St>(() => ({ cur: pool[0] ?? null, seen: pool[0] ? [pool[0].id] : [], hist: [], why: null, far: false }))
   const nextR = useMemo(() => pickNext(st.cur, 'right', st.seen, pool), [st, pool])
   const nextL = useMemo(() => pickNext(st.cur, 'left', st.seen, pool), [st, pool])
   const [drag, setDrag] = useState<{ dx: number; dy: number; top: boolean } | null>(null)
@@ -257,17 +272,19 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
     busy.current = true; setFly(dir); setFlip(false); buzz(dir === 'up' ? [8, 40, 12] : 10)
     const cur = st.cur, nx = dir === 'left' ? nextL : nextR
     setTimeout(() => {
-      let added = false
+      let added = false, loved = false
       if (dir === 'right' && !isSaved(cur)) {
         save.mutate({ kind, item: item(cur), own: false }); added = true
         setPop((p) => p + 1); buzz(14)
       }
-      if (dir === 'left') pass.mutate({ kind, id: cur.id, on: true })
+      if (dir === 'right' && cur.slot !== 'taste') { love.mutate({ kind, id: cur.id, on: true, slot: cur.slot }); loved = true }
+      // dealt as far from the card before it: passing on it says less
+      if (dir === 'left') pass.mutate({ kind, id: cur.id, on: true, far: st.far })
       if (dir === 'up') {
         seenM.mutate({ kind, id: cur.id, on: true })
         toast(cur.title + (kind === 'film' ? ' marked watched.' : ' marked read.'))
       }
-      setSt((s) => ({ cur: nx, seen: nx ? [...s.seen, nx.id] : s.seen, hist: [...s.hist, { card: cur, dir, added, why: s.why }], why: whyOf(cur, nx, dir) }))
+      setSt((s) => ({ cur: nx, seen: nx ? [...s.seen, nx.id] : s.seen, hist: [...s.hist, { card: cur, dir, added, loved, why: s.why, far: s.far }], why: whyOf(cur, nx, dir), far: dir === 'left' }))
       setFly(null); setDrag(null); busy.current = false
     }, dir === 'up' ? 360 : 260)
   }, [st, nextR, nextL, coach, mine])
@@ -276,10 +293,11 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
     const h = st.hist[st.hist.length - 1]
     if (!h || busy.current) return
     if (h.added) unsave.mutate({ kind, id: h.card.id })
+    if (h.loved) love.mutate({ kind, id: h.card.id, on: false })
     if (h.dir === 'left') pass.mutate({ kind, id: h.card.id, on: false })
     if (h.dir === 'up') seenM.mutate({ kind, id: h.card.id, on: false })
     setFlip(false)
-    setSt((s) => ({ cur: h.card, seen: s.cur ? s.seen.filter((id) => id !== s.cur!.id) : s.seen, hist: s.hist.slice(0, -1), why: h.why }))
+    setSt((s) => ({ cur: h.card, seen: s.cur ? s.seen.filter((id) => id !== s.cur!.id) : s.seen, hist: s.hist.slice(0, -1), why: h.why, far: h.far }))
     setBack(h.dir); buzz(6)
   }
 

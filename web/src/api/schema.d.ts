@@ -1138,12 +1138,36 @@ export interface paths {
         get?: never;
         /**
          * Pass Pick
-         * @description Left swipe: not for me. It won't be dealt again.
+         * @description Left swipe: not for me. It won't be dealt again. `far`: the card was
+         *     dealt as far from the one before (after a left swipe), so passing on it
+         *     says less about taste.
          */
         put: operations["pass_pick_picks__kind___item_id__pass_put"];
         post?: never;
         /** Unpass Pick */
         delete: operations["unpass_pick_picks__kind___item_id__pass_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/picks/{kind}/{item_id}/love": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Love Pick
+         * @description A right swipe on a "new taste" or "wild card" card. The save itself
+         *     goes through /lists; this only notes it was a surprise, which counts extra.
+         */
+        put: operations["love_pick_picks__kind___item_id__love_put"];
+        post?: never;
+        /** Unlove Pick */
+        delete: operations["unlove_pick_picks__kind___item_id__love_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1923,6 +1947,13 @@ export interface components {
              * @default []
              */
             shelf: string[];
+            /**
+             * Slot
+             * @default taste
+             */
+            slot: string;
+            /** New Tag */
+            new_tag?: string | null;
             /**
              * Trailer
              * @default false
@@ -4143,7 +4174,9 @@ export interface operations {
     };
     pass_pick_picks__kind___item_id__pass_put: {
         parameters: {
-            query?: never;
+            query?: {
+                far?: boolean;
+            };
             header?: never;
             path: {
                 kind: "books" | "films";
@@ -4174,6 +4207,72 @@ export interface operations {
         };
     };
     unpass_pick_picks__kind___item_id__pass_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    love_pick_picks__kind___item_id__love_put: {
+        parameters: {
+            query: {
+                slot: "new" | "wild";
+            };
+            header?: never;
+            path: {
+                kind: "books" | "films";
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlove_pick_picks__kind___item_id__love_delete: {
         parameters: {
             query?: never;
             header?: never;

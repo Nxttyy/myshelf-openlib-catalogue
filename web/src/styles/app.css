@@ -249,3 +249,7 @@ a.f-btn.au-submit { display: flex; align-items: center; justify-content: center;
 .tr-cap .k { font-weight: 700; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); flex-shrink: 0; }
 .tr-cap .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-cap .c { flex-shrink: 0; }
+
+/* Swipe deck: the "Something new" / "A wild card" chips (not in the design's
+   pick.css, which only knows close / far / after). */
+.pk-why.new svg,.pk-why.wild svg{color:var(--accent)}

@@ -20,11 +20,21 @@ export function usePicks(kind: ListKind, enabled: boolean) {
 
 type Args = { kind: ListKind; id: string; on: boolean }
 
-/** Left swipe ("not for me"), and its undo. */
+/** Left swipe ("not for me"), and its undo. `far`: the card was dealt as
+    far from the last one, so passing on it says less about taste. */
 export function usePass() {
   return useMutation({
-    mutationFn: ({ kind, id, on }: Args) =>
-      on ? api.put(`/picks/${path(kind)}/${id}/pass`) : api.delete(`/picks/${path(kind)}/${id}/pass`),
+    mutationFn: ({ kind, id, on, far }: Args & { far?: boolean }) =>
+      on ? api.put(`/picks/${path(kind)}/${id}/pass${far ? '?far=true' : ''}`) : api.delete(`/picks/${path(kind)}/${id}/pass`),
+  })
+}
+
+/** Notes that a right swipe was on a "new taste" or "wild card" card (the
+    save itself is a list save), and its undo. Surprises count extra. */
+export function useLove() {
+  return useMutation({
+    mutationFn: ({ kind, id, on, slot }: Args & { slot?: string }) =>
+      on ? api.put(`/picks/${path(kind)}/${id}/love?slot=${slot}`) : api.delete(`/picks/${path(kind)}/${id}/love`),
   })
 }
 

@@ -14,6 +14,10 @@ class PickCard(BaseModel):
     tags: list[str]
     # Titles you own by the same director / author.
     shelf: list[str] = []
+    # Why it's in the deck: "taste" (fits what they like), "new" (a tag next
+    # to one they like, new to them: new_tag), "wild" (a wild card).
+    slot: str = "taste"
+    new_tag: str | None = None
     # Films: whether to offer the trailer (False when IMDb has none).
     trailer: bool = False
 
