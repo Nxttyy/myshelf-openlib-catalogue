@@ -6,7 +6,7 @@ Separate from the SQLModel DB model.
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 # ── Nested schemas ───────────────────────────────────────────────────────────
@@ -67,6 +67,14 @@ class BookRead(BaseModel):
     source: str = "openlibrary"
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _our_images(cls, data):
+        """Images from our own bucket once copied (services/media.py)."""
+        from app.services.media import for_read  # media imports the models; keep schemas import-light
+
+        return for_read(data)
 
 
 # ── Manual book creation ────────────────────────────────────────────────────

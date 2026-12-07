@@ -54,12 +54,9 @@ export function useEditManualBook() {
 
 /** Upload a hand-typed book's cover straight to the bucket; returns its key. */
 export async function uploadCover(file: File): Promise<string> {
-  const p = await api.post<{ key: string; upload_url: string; fields: Record<string, string> }>(
+  const p = await api.post<{ key: string; upload_url: string; method: string; headers: Record<string, string> }>(
     '/books/covers/presign', { content_type: file.type, byte_size: file.size })
-  const form = new FormData()
-  Object.entries(p.fields).forEach(([k, v]) => form.append(k, v))
-  form.append('file', file)
-  const up = await fetch(p.upload_url, { method: 'POST', body: form })
+  const up = await fetch(p.upload_url, { method: p.method, headers: p.headers, body: file })
   if (!up.ok) throw new Error('Cover upload failed')
   return p.key
 }

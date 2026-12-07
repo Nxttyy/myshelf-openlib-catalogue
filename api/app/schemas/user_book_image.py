@@ -19,17 +19,20 @@ class PresignBatchRequest(BaseModel):
 class PresignedUpload(BaseModel):
     image_id: UUID
     key: str
+    # Send the file as the body of this request, with these headers.
     upload_url: str
-    fields: dict
+    method: str = "PUT"
+    headers: dict[str, str] = {}
 
 
 class PresignedCoverUpload(BaseModel):
-    """Same presigned POST, minus the image row — a manual book's cover is
+    """Same presigned upload, minus the image row — a manual book's cover is
     uploaded before the book exists, so there's nothing to reference yet."""
 
     key: str
     upload_url: str
-    fields: dict
+    method: str = "PUT"
+    headers: dict[str, str] = {}
 
 
 class UserBookImageRead(BaseModel):

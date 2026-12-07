@@ -25,7 +25,7 @@ from app.schemas.user_book_image import (
     PresignedUpload,
     UserBookImageRead,
 )
-from app.services import entry_logs, lists, photos, storage
+from app.services import media, entry_logs, lists, photos, storage
 from app.services.manual_book import (
     ManualBookError,
     apply_manual_book_edit,
@@ -167,7 +167,7 @@ async def search_local_books_endpoint(
             "book_id": str(b.id),
             "title": b.title,
             "authors": [a.get("name") for a in (b.authors or []) if a.get("name")],
-            "cover_url": (b.covers[0].get("medium") or b.covers[0].get("small")) if b.covers else None,
+            "cover_url": next(((c.get("medium") or c.get("small")) for c in (media.covers_for(b.covers, b.media) or [])[:1]), None),
             "publish_date": b.publish_date,
             "isbn": b.isbns[0] if b.isbns else None,
             "source": b.source,
@@ -195,8 +195,8 @@ async def presign_book_cover(
         raise HTTPException(status_code=422, detail="Image is too large")
 
     key = storage.new_cover_key(current_user.id, request_data.content_type)
-    post = storage.presign_post(key, request_data.content_type)
-    return PresignedCoverUpload(key=key, upload_url=post["url"], fields=post["fields"])
+    put = storage.presign_put(key, request_data.content_type, request_data.byte_size)
+    return PresignedCoverUpload(key=key, upload_url=put["url"], method=put["method"], headers=put["headers"])
 
 
 @router.get("/{book_id}", response_model=BookRead)

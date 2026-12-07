@@ -1,10 +1,15 @@
 """
-S3-compatible object storage — comment photo uploads.
+S3-compatible object storage (Cloudflare R2 in production).
 
-Clients upload straight to the bucket via a presigned POST policy (size +
-content-type enforced by S3 itself); the backend never sees the bytes. Works
-against any S3-compatible endpoint (AWS, MinIO, R2, B2, Wasabi, ...) since the
-endpoint is fully configurable and addressing is path-style.
+Two buckets: a private one (comment photos, uploaded covers, the harvest's
+files), read through presigned GETs; and a public one for catalogue images
+(services/media.py), read straight from its custom domain.
+
+Clients upload straight to the private bucket with a presigned PUT whose
+signature pins the content type and the exact byte size they declared (R2
+doesn't take browser POST-policy uploads); the backend never sees the bytes.
+Works against any S3-compatible endpoint since the endpoint is configurable
+and addressing is path-style.
 """
 
 import uuid
@@ -78,18 +83,17 @@ def is_own_cover_key(key: str, user_id) -> bool:
     return key.startswith(f"book-covers/{user_id}/")
 
 
-def presign_post(key: str, content_type: str) -> dict:
-    """Presigned POST policy: caps size and pins content-type, enforced by S3."""
-    return _client().generate_presigned_post(
-        Bucket=settings.S3_BUCKET,
-        Key=key,
-        Fields={"Content-Type": content_type},
-        Conditions=[
-            {"Content-Type": content_type},
-            ["content-length-range", 1, MAX_BYTES],
-        ],
+def presign_put(key: str, content_type: str, byte_size: int) -> dict:
+    """Presigned PUT for one upload. Content-Type and Content-Length are part
+    of the signature, so the upload must be exactly the declared type and size
+    (the caller has already checked that size against MAX_BYTES). Returns
+    {"url", "method", "headers"}: what the client sends."""
+    url = _client().generate_presigned_url(
+        "put_object",
+        Params={"Bucket": settings.S3_BUCKET, "Key": key, "ContentType": content_type, "ContentLength": byte_size},
         ExpiresIn=PRESIGN_EXPIRY_SECONDS,
     )
+    return {"url": url, "method": "PUT", "headers": {"Content-Type": content_type}}
 
 
 def head_object(key: str) -> dict | None:
@@ -120,3 +124,41 @@ def presigned_get_url(key: str, expires_in: int = GET_PRESIGN_EXPIRY_SECONDS) ->
         Params={"Bucket": settings.S3_BUCKET, "Key": key},
         ExpiresIn=expires_in,
     )
+
+
+# ── The public media bucket ──────────────────────────────────────────────────
+
+
+def media_configured() -> bool:
+    return storage_configured() and bool(settings.MEDIA_BUCKET and settings.MEDIA_PUBLIC_URL)
+
+
+def media_url(key: str) -> str:
+    return settings.MEDIA_PUBLIC_URL.rstrip("/") + "/" + key
+
+
+def is_media_url(url: str | None) -> bool:
+    return bool(url and settings.MEDIA_PUBLIC_URL and url.startswith(settings.MEDIA_PUBLIC_URL.rstrip("/") + "/"))
+
+
+def put_media(key: str, data: bytes, content_type: str) -> str:
+    """Store a public image under a key that changes with its content (so it
+    can be cached for good) and return its public URL."""
+    _client().put_object(
+        Bucket=settings.MEDIA_BUCKET, Key=key, Body=data, ContentType=content_type,
+        CacheControl="public, max-age=31536000, immutable",
+    )
+    return media_url(key)
+
+
+def cors_rules(origins: list[str]) -> dict:
+    """Browser access: PUT uploads to the private bucket, and reading media
+    into a canvas (the deck's cover tint, lib/tone.ts) from the public one."""
+    return {"CORSRules": [{
+        "AllowedOrigins": origins, "AllowedMethods": ["GET", "HEAD", "PUT"],
+        "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 86400,
+    }]}
+
+
+def set_cors(bucket: str, origins: list[str]) -> None:
+    _client().put_bucket_cors(Bucket=bucket, CORSConfiguration=cors_rules(origins))

@@ -31,6 +31,7 @@ from app.models.user import User
 from app.models.user_book import UserBook
 from app.models.user_book_image import UserBookImage
 from app.models.user_film import UserFilm
+from app.services import media
 from app.services.og_card import DESIGN_VERSION, Card, Jacket
 
 BOOK_STATUS = {"unread": "Unread", "reading": "Reading", "read": "Read"}
@@ -189,10 +190,11 @@ def cover_source(s: Shared) -> str | None:
         b = s.item
         if b.cover_s3_key:
             return "s3:" + b.cover_s3_key
-        c = b.covers[0] if b.covers else {}
+        covers = media.covers_for(b.covers, b.media)  # our copy when there is one
+        c = covers[0] if covers else {}
         url = c.get("large") or c.get("medium") or c.get("small")
         return url if url and url.startswith("http") else None
-    return s.item.poster_url
+    return media.poster_for(s.item.poster_url, s.item.media)
 
 
 def bigger_poster(url: str) -> str | None:

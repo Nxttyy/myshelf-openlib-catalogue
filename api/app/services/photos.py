@@ -58,10 +58,10 @@ async def presign(session: SessionDep, owner: Owner, entry_id: UUID, request_dat
         await session.commit()
         await session.refresh(image)
 
-        post = storage.presign_post(key, file.content_type)
+        put = storage.presign_put(key, file.content_type, file.byte_size)
         results.append(PresignedUpload(
             image_id=image.id, key=key,
-            upload_url=post["url"], fields=post["fields"],
+            upload_url=put["url"], method=put["method"], headers=put["headers"],
         ))
     return results
 

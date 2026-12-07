@@ -9,7 +9,8 @@ minutes, and take over if the holder's connection goes away (it crashed or
 restarted, and Postgres released its lock with the connection).
 
 Jobs (services/harvest.py): the IMDb list once a day if it's a month old;
-films, books, trailers and genres every hour; the NYT lists once a day.
+films, books, trailers and genres every hour; the NYT lists once a day;
+covers and posters copied to our bucket every ten minutes (services/media.py).
 """
 
 import asyncio
@@ -21,7 +22,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import engine
-from app.services import harvest
+from app.services import harvest, media
 
 LOCK_KEY = 0x646F7261  # "dora"
 RETRY_EVERY = 300  # seconds between tries for the lock, and between checks on it
@@ -49,6 +50,8 @@ def _scheduler() -> AsyncIOScheduler:
         ("books", harvest.harvest_books, timedelta(hours=1), 5),
         ("videos", harvest.prefetch_videos, timedelta(hours=1), 15),
         ("nyt", harvest.harvest_nyt, timedelta(days=1), 20),
+        # covers and posters into our own bucket, soon after they're saved
+        ("media", media.sweep, timedelta(minutes=10), 3),
     ]
     for name, fn, every, first_in in jobs:
         s.add_job(_safe, "interval", args=[name, fn], id=name, seconds=every.total_seconds(),

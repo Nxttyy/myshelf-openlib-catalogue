@@ -6,7 +6,7 @@ Shapes mirror the book ones in schemas/web.py.
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.entry_log import EntryLogRead, EntryLogWrite
 from app.schemas.user_book_image import UserBookImageRead
@@ -41,6 +41,14 @@ class FilmRead(BaseModel):
     imdb_votes: int | None = None
 
     model_config = {"from_attributes": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _our_images(cls, data):
+        """Images from our own bucket once copied (services/media.py)."""
+        from app.services.media import for_read  # media imports the models; keep schemas import-light
+
+        return for_read(data)
 
 
 class FilmVideo(BaseModel):

@@ -120,7 +120,7 @@ export function useSetUsername() {
 
 export const MAX_PHOTOS = 6 // the API's storage.MAX_IMAGES_PER_BOOK
 
-type Presigned = { image_id: string; key: string; upload_url: string; fields: Record<string, string> }
+type Presigned = { image_id: string; key: string; upload_url: string; method: string; headers: Record<string, string> }
 
 /** Which kind of shelf entry a note's photos belong to. */
 export type PhotoOwner = 'book' | 'film'
@@ -134,7 +134,7 @@ function updateImages(qc: QueryClient, owner: PhotoOwner, entryId: string, fn: (
   qc.invalidateQueries({ queryKey: owner === 'film' ? ['films', 'profile'] : ['profile'] })
 }
 
-/** presign -> POST the file straight to the bucket -> confirm, per file.
+/** presign -> PUT the file straight to the bucket -> confirm, per file.
     Calls onAdded as each photo lands, and returns the ones that failed. */
 export async function uploadPhotos(
   qc: QueryClient, entryId: string, files: File[], onAdded?: (img: UserBookImage) => void, owner: PhotoOwner = 'book',
@@ -153,10 +153,7 @@ export async function uploadPhotos(
   for (const [i, p] of presigned.entries()) {
     const file = files[i]
     try {
-      const form = new FormData()
-      Object.entries(p.fields).forEach(([k, v]) => form.append(k, v))
-      form.append('file', file)
-      const up = await fetch(p.upload_url, { method: 'POST', body: form })
+      const up = await fetch(p.upload_url, { method: p.method, headers: p.headers, body: file })
       if (!up.ok) throw new Error(`bucket said ${up.status}`)
       const img = await api.post<UserBookImage>(`${photoBase(owner, entryId)}/${p.image_id}/confirm`)
       updateImages(qc, owner, entryId, (imgs) => [...imgs, img])

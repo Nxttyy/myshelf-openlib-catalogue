@@ -58,6 +58,13 @@ class Film(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(sa.dialects.postgresql.JSONB, nullable=False, server_default="{}"),
     )
+    # Our copy of the poster in the public media bucket (services/media.py):
+    # {"poster": {"from": OMDb's URL, "key": key}} ("failed": iso time in
+    # place of "key" when it couldn't be fetched).
+    media: dict = Field(
+        default_factory=dict,
+        sa_column=Column(sa.dialects.postgresql.JSONB, nullable=False, server_default="{}"),
+    )
     # When OMDb was last asked; ratings older than a month get refreshed.
     fetched_at: datetime = Field(default_factory=datetime.utcnow)
 

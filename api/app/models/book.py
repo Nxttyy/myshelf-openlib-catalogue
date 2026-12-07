@@ -61,6 +61,12 @@ class Book(SQLModel, table=True):
     # on ..." links without loading the sources.
     source_links: list[dict] = Field(default_factory=list, sa_column=_jsonb("[]"))
 
+    # Our copy of the cover in the public media bucket (services/media.py):
+    # {"cover": {"from": the provider URL copied, "m": key, "l": key}}, or
+    # "failed": iso time in place of the keys. Keys, not URLs: the bucket's
+    # address comes from MEDIA_PUBLIC_URL, so it can change without a rewrite.
+    media: dict = Field(default_factory=dict, sa_column=_jsonb("{}"))
+
     # ── Provenance ───────────────────────────────────────────────────────────
     # The provider the book was first created from: "openlibrary", "google",
     # or "manual" for entries a user typed in themselves.

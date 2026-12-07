@@ -86,14 +86,23 @@ class Settings(BaseSettings):
     EMAILS_FROM_EMAIL: str | None = "dora@you.et"
     EMAILS_FROM_NAME: str | None = "Dora"
 
-    # S3-compatible object storage — comment photo uploads. Any endpoint that
-    # speaks the S3 API works (AWS, MinIO, R2, B2, Wasabi, ...). Photo upload
-    # routes return 503 if any of these are unset.
+    # S3-compatible object storage (Cloudflare R2 in production; any endpoint
+    # that speaks the S3 API works). For R2: S3_ENDPOINT_URL is
+    # https://<account id>.r2.cloudflarestorage.com and S3_REGION is "auto".
+    # S3_BUCKET is private: comment photos, uploaded covers, the harvest's
+    # files, served by presigned links. Photo routes return 503 without it.
     S3_ENDPOINT_URL: str | None = None
     S3_REGION: str | None = None
     S3_BUCKET: str | None = None
     S3_ACCESS_KEY: str | None = None
     S3_SECRET_KEY: str | None = None
+    # Public bucket for catalogue images (book covers, film posters), copied
+    # there from Open Library / Google / NYT / Amazon (services/media.py) and
+    # served from MEDIA_PUBLIC_URL, a custom domain on the bucket, e.g.
+    # https://media.dora.you.et. Same credentials as above. Without both,
+    # images keep loading from where the providers host them.
+    MEDIA_BUCKET: str | None = None
+    MEDIA_PUBLIC_URL: str | None = None
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

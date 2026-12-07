@@ -1972,7 +1972,7 @@ export interface components {
         };
         /**
          * PresignedCoverUpload
-         * @description Same presigned POST, minus the image row — a manual book's cover is
+         * @description Same presigned upload, minus the image row — a manual book's cover is
          *     uploaded before the book exists, so there's nothing to reference yet.
          */
         PresignedCoverUpload: {
@@ -1980,9 +1980,17 @@ export interface components {
             key: string;
             /** Upload Url */
             upload_url: string;
-            /** Fields */
-            fields: {
-                [key: string]: unknown;
+            /**
+             * Method
+             * @default PUT
+             */
+            method: string;
+            /**
+             * Headers
+             * @default {}
+             */
+            headers: {
+                [key: string]: string;
             };
         };
         /** PresignedUpload */
@@ -1996,9 +2004,17 @@ export interface components {
             key: string;
             /** Upload Url */
             upload_url: string;
-            /** Fields */
-            fields: {
-                [key: string]: unknown;
+            /**
+             * Method
+             * @default PUT
+             */
+            method: string;
+            /**
+             * Headers
+             * @default {}
+             */
+            headers: {
+                [key: string]: string;
             };
         };
         /** ProfileUpdate */
