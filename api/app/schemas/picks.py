@@ -1,6 +1,9 @@
 """The swipe deck's pool (routers/picks.py)."""
 
-from pydantic import BaseModel
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
 
 from app.schemas.book import BookRead
 from app.schemas.film import FilmRead
@@ -24,3 +27,20 @@ class PickCard(BaseModel):
 
 class PicksRead(BaseModel):
     cards: list[PickCard]  # likeliest first
+
+
+class GuestSwipe(BaseModel):
+    """One swipe made before signing in, kept in the browser till now."""
+    id: UUID
+    dir: Literal["left", "right", "up"]  # skips aren't kept
+    slot: str | None = None  # the card's slot, for right swipes on "new" / "wild"
+    far: bool = False  # left swipes: dealt as far from the card before
+
+
+class ClaimIn(BaseModel):
+    swipes: list[GuestSwipe] = Field(max_length=200)
+
+
+class ClaimRead(BaseModel):
+    saved: int  # onto the watchlist / wishlist
+    seen: int  # into the library as watched / read

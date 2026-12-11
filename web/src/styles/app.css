@@ -253,3 +253,8 @@ a.f-btn.au-submit { display: flex; align-items: center; justify-content: center;
 /* Swipe deck: the "Something new" / "A wild card" chips (not in the design's
    pick.css, which only knows close / far / after). */
 .pk-why.new svg,.pk-why.wild svg{color:var(--accent)}
+
+/* The swipe deck's sign-in card for guests (PickDeck Gate), on the
+   design's .pk-prompt card. */
+.pk-gate p{margin:-4px 0 0;max-width:280px;color:var(--ink-soft);font-size:14px;line-height:1.45;text-wrap:pretty}
+.pk-gate .opts a{text-decoration:none}

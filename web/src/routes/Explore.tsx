@@ -1,4 +1,4 @@
-/* Explore: the swipe deck (components/PickDeck.tsx) for signed-in people,
+/* Explore: the swipe deck (components/PickDeck.tsx), signed in or not,
    then the newest books (or films) across Dora: the explore view in
    folio/desktop-app-v2.jsx and FilmExplore in folio/films-v2.jsx, reflowed
    for phones by styles/mobile.css. More pages load as you near the bottom. */

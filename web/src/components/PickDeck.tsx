@@ -6,15 +6,22 @@
    deck. Tap turns the card over. The pool comes from our own catalogue (api/app/services/
    picks.py); the ordering below runs here, on its tags, as in the design.
 
+   Guests get the deck too. Their moves wait in the browser (lib/guestPicks.ts)
+   and a sign-in card comes up after their first save (can be put away) and
+   again after HARD_AT moves (can't); once they sign in, the moves are saved
+   to their account (useClaimGuestPicks) before the deck is dealt again.
+
    Left out of the design: the "save right swipes?" prompt and the ask bar
    (right swipes always save, as the design's own default says), and card-
    back rows we have no data for (based on, original title, form). */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
+import { Link, useLocation } from 'react-router'
 import { useMe } from '../api/me'
-import { useLove, usePass, usePicks, useSeen } from '../api/picks'
+import { useClaimGuestPicks, useLove, usePass, usePicks, useSeen } from '../api/picks'
 import { itemsOf, LIST_NAME, useLists, useRemoveFromList, useSaveToList, type ListKind } from '../api/lists'
-import type { Book, Film, PickCard } from '../api/types'
+import type { Book, Film, ListItem, PickCard } from '../api/types'
+import { guestPicks, useGuestPicks } from '../lib/guestPicks'
 import { coverFromBook, jacketFor, PALETTES } from '../lib/covers'
 import { hm } from '../lib/trailer'
 import { useToast } from '../lib/toast'
@@ -211,12 +218,14 @@ function Coach({ kind, onDone }: { kind: ListKind; onDone: () => void }) {
   )
 }
 
-/** The deck, for signed-in people: everything it does writes to their lists and library. */
+/** The deck. Signed in, everything it does writes to their lists and
+    library; signed out, it's kept in the browser till they sign in. */
 export default function PickDeck({ kind }: { kind: ListKind }) {
-  const { data: me } = useMe()
-  const { data, isPending, isError, refetch, isFetching, dataUpdatedAt } = usePicks(kind, !!me)
+  const { data: me, isPending: meLoading } = useMe()
+  const claiming = useClaimGuestPicks(!!me)
+  const { data, isPending, isError, refetch, isFetching, dataUpdatedAt } = usePicks(kind, !meLoading && !claiming)
   const pool = useMemo(() => (data?.cards ?? []).map(toCard), [data])
-  if (!me) return null
+  if (meLoading) return null
   if (isPending || isError) {
     return (
       <div className="pk">
@@ -225,15 +234,36 @@ export default function PickDeck({ kind }: { kind: ListKind }) {
       </div>
     )
   }
-  return <Deck key={dataUpdatedAt} kind={kind} pool={pool} restart={() => refetch()} restarting={isFetching} />
+  return <Deck key={dataUpdatedAt} kind={kind} guest={!me} pool={pool} restart={() => refetch()} restarting={isFetching} />
 }
 
 type Hist = { card: Card; dir: Dir; added: boolean; loved: boolean; why: Why; far: boolean }
 // far: the current card was dealt after a left swipe, as far from the last one
 type St = { cur: Card | null; seen: string[]; hist: Hist[]; why: Why; far: boolean }
 const TH = 96
+const HARD_AT = 12 // guest moves, both decks, before the sign-in card stays
 
-function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[]; restart: () => void; restarting: boolean }) {
+/** The sign-in card over a guest's deck. `onClose`: it can be put away. */
+function Gate({ kind, saved, onClose }: { kind: ListKind; saved: ListItem[]; onClose?: () => void }) {
+  const next = encodeURIComponent(useLocation().pathname)
+  const n = saved.length, kn = LIST_NAME[kind].toLowerCase()
+  const noun = (kind === 'film' ? 'film' : 'book') + (n === 1 ? '' : 's')
+  const reason = n ? `Sign in to keep ${n} ${noun} on your ${kn}` : 'Sign in to keep your picks'
+  return (
+    <div className="pk-prompt pk-gate" onPointerDown={(e) => e.stopPropagation()}>
+      {saved[0] && <div className="art"><ListArt it={saved[0]} w={60} /></div>}
+      <h4>{!onClose ? 'Your next picks are waiting' : n ? 'Keep your ' + kn : 'Make it yours'}</h4>
+      <p>Sign in to get personalized suggestions and not lose your progress.{n ? ` ${n} ${noun} saved so far.` : ''}</p>
+      <div className="opts">
+        <Link to={`/register?next=${next}`} state={{ reason }} className="f-btn f-btn--amber">Create a free account</Link>
+        <Link to={`/login?next=${next}`} state={{ reason }} className="f-btn f-btn--ghost">Sign in</Link>
+      </div>
+      {onClose && <button className="lnk" onClick={onClose}>Keep swiping</button>}
+    </div>
+  )
+}
+
+function Deck({ kind, guest, pool, restart, restarting }: { kind: ListKind; guest: boolean; pool: Card[]; restart: () => void; restarting: boolean }) {
   const toast = useToast()
   const lists = useLists()
   const save = useSaveToList(), unsave = useRemoveFromList()
@@ -248,6 +278,9 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
   const [flip, setFlip] = useState(false)
   const [pop, setPop] = useState(0)
   const [cw, setCw] = useState(320)
+  const gp = useGuestPicks()
+  // the sign-in card: 'soft' can be put away, 'hard' can't
+  const [gate, setGate] = useState<'soft' | 'hard' | null>(() => (guest && guestPicks.count() >= HARD_AT ? 'hard' : null))
   const [coach, setCoach] = useState(() => { try { return !localStorage.getItem(COACH) } catch { return true } })
   const endCoach = () => { setCoach(false); try { localStorage.setItem(COACH, '1') } catch { /* private mode */ } }
   const slot = useRef<HTMLDivElement>(null)
@@ -265,41 +298,51 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
     return () => { cancelAnimationFrame(r); cancelAnimationFrame(r2) }
   }, [back])
 
-  const mine = itemsOf(lists.data, kind)
+  const mine: ListItem[] = guest
+    ? gp[kind].filter((m) => m.dir === 'right').reverse()
+      .map((m) => ({ entry_id: m.id, own: false, listed_at: null, film: m.film ?? null, book: m.book ?? null }))
+    : itemsOf(lists.data, kind)
   const isSaved = (c: Card) => mine.some((it) => (it.film?.id ?? it.book?.id) === c.id)
   const item = (c: Card) => (c.film ?? c.book)!
 
   const commit = useCallback((dir: Dir) => {
-    if (busy.current || !st.cur) return
+    if (busy.current || !st.cur || gate) return
     if (coach) endCoach()
     busy.current = true; setFly(dir); setFlip(false); buzz(dir === 'up' ? [8, 40, 12] : dir === 'down' ? 6 : 10)
     const cur = st.cur, nx = dir === 'left' ? nextL : nextR
     setTimeout(() => {
       let added = false, loved = false
-      if (dir === 'right' && !isSaved(cur)) {
+      if (guest) {
+        guestPicks.add(kind, { id: cur.id, dir, slot: cur.slot, far: dir === 'left' && st.far, film: dir === 'right' ? cur.film : null, book: dir === 'right' ? cur.book : null })
+        if (dir === 'right') { added = true; setPop((p) => p + 1); buzz(14) }
+        if (dir === 'up') toast(cur.title + (kind === 'film' ? ' marked watched.' : ' marked read.'))
+        if (guestPicks.count() >= HARD_AT) setGate('hard')
+        else if ((dir === 'right' || dir === 'up') && !guestPicks.get().soft) { guestPicks.sawSoft(); setGate('soft') }
+      } else if (dir === 'right' && !isSaved(cur)) {
         save.mutate({ kind, item: item(cur), own: false }); added = true
         setPop((p) => p + 1); buzz(14)
       }
-      if (dir === 'right' && cur.slot !== 'taste') { love.mutate({ kind, id: cur.id, on: true, slot: cur.slot }); loved = true }
+      if (!guest && dir === 'right' && cur.slot !== 'taste') { love.mutate({ kind, id: cur.id, on: true, slot: cur.slot }); loved = true }
       // dealt as far from the card before it: passing on it says less
-      if (dir === 'left') pass.mutate({ kind, id: cur.id, on: true, far: st.far })
+      if (!guest && dir === 'left') pass.mutate({ kind, id: cur.id, on: true, far: st.far })
       // down: skip, nothing saved or learned
-      if (dir === 'up') {
+      if (!guest && dir === 'up') {
         seenM.mutate({ kind, id: cur.id, on: true })
         toast(cur.title + (kind === 'film' ? ' marked watched.' : ' marked read.'))
       }
       setSt((s) => ({ cur: nx, seen: nx ? [...s.seen, nx.id] : s.seen, hist: [...s.hist, { card: cur, dir, added, loved, why: s.why, far: s.far }], why: whyOf(cur, nx, dir), far: dir === 'left' }))
       setFly(null); setDrag(null); busy.current = false
     }, dir === 'up' ? 360 : dir === 'down' ? 320 : 260)
-  }, [st, nextR, nextL, coach, mine])
+  }, [st, nextR, nextL, coach, mine, gate, guest])
 
   function undo() {
     const h = st.hist[st.hist.length - 1]
-    if (!h || busy.current) return
-    if (h.added) unsave.mutate({ kind, id: h.card.id })
-    if (h.loved) love.mutate({ kind, id: h.card.id, on: false })
-    if (h.dir === 'left') pass.mutate({ kind, id: h.card.id, on: false })
-    if (h.dir === 'up') seenM.mutate({ kind, id: h.card.id, on: false })
+    if (!h || busy.current || gate) return
+    if (guest) guestPicks.drop(kind, h.card.id)
+    else if (h.added) unsave.mutate({ kind, id: h.card.id })
+    if (!guest && h.loved) love.mutate({ kind, id: h.card.id, on: false })
+    if (!guest && h.dir === 'left') pass.mutate({ kind, id: h.card.id, on: false })
+    if (!guest && h.dir === 'up') seenM.mutate({ kind, id: h.card.id, on: false })
     setFlip(false)
     setSt((s) => ({ cur: h.card, seen: s.cur ? s.seen.filter((id) => id !== s.cur!.id) : s.seen, hist: s.hist.slice(0, -1), why: h.why, far: h.far }))
     setBack(h.dir); buzz(6)
@@ -322,7 +365,7 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
   })
 
   function down(e: RPointerEvent<HTMLDivElement>) {
-    if (busy.current || e.button > 0) return
+    if (busy.current || e.button > 0 || gate) return
     if (coach) endCoach()
     e.currentTarget.setPointerCapture(e.pointerId)
     const r = e.currentTarget.getBoundingClientRect()
@@ -394,8 +437,9 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
               <div className="pk-stamp u" style={{ opacity: lean === 'up' ? p : 0 }}>{seenWord}</div>
               <div className="pk-stamp d" style={{ opacity: lean === 'down' ? p : 0 }}>Skip</div>
             </div>
-            {coach && <Coach kind={kind} onDone={endCoach} />}
-          </> : (
+            {coach && !gate && <Coach kind={kind} onDone={endCoach} />}
+            {gate && <Gate kind={kind} saved={mine} onClose={gate === 'soft' ? () => setGate(null) : undefined} />}
+          </> : guest ? <Gate kind={kind} saved={mine} /> : (
             <div className="pk-card pk-end">
               <Logo size={26} />
               <h3>That's the whole deck.</h3>
@@ -409,14 +453,14 @@ function Deck({ kind, pool, restart, restarting }: { kind: ListKind; pool: Card[
         </div>
       </div>
       <div className="pk-ctl">
-        <button className="pk-sm" onClick={undo} disabled={!st.hist.length} aria-label="Undo"><Icon name="undo" size={18} /></button>
+        <button className="pk-sm" onClick={undo} disabled={!st.hist.length || !!gate} aria-label="Undo"><Icon name="undo" size={18} /></button>
         <div className="mid">
-          <button className="pk-big no" onClick={() => commit('left')} disabled={!cur} aria-label="Not for me"><Icon name="close" size={26} /></button>
-          <button className="pk-skip" onClick={() => commit('down')} disabled={!cur} aria-label="Skip for now" title="Skip for now"><Icon name="skip" size={17} /></button>
-          <button className="pk-mid seen" onClick={() => commit('up')} disabled={!cur} aria-label={seenWord}><Icon name="eye" size={20} /></button>
-          <button className="pk-big yes" onClick={() => commit('right')} disabled={!cur} aria-label={'Add to ' + kn}><Icon name="heart" size={25} /></button>
+          <button className="pk-big no" onClick={() => commit('left')} disabled={!cur || !!gate} aria-label="Not for me"><Icon name="close" size={26} /></button>
+          <button className="pk-skip" onClick={() => commit('down')} disabled={!cur || !!gate} aria-label="Skip for now" title="Skip for now"><Icon name="skip" size={17} /></button>
+          <button className="pk-mid seen" onClick={() => commit('up')} disabled={!cur || !!gate} aria-label={seenWord}><Icon name="eye" size={20} /></button>
+          <button className="pk-big yes" onClick={() => commit('right')} disabled={!cur || !!gate} aria-label={'Add to ' + kn}><Icon name="heart" size={25} /></button>
         </div>
-        <button className={'pk-pile' + (pop ? ' pop' : '')} key={pop} onClick={() => openList(kind)} aria-label={LIST_NAME[kind]}>
+        <button className={'pk-pile' + (pop ? ' pop' : '')} key={pop} onClick={() => (guest ? setGate((g) => g ?? 'soft') : openList(kind))} aria-label={LIST_NAME[kind]}>
           <span className="st">
             {mine.slice(0, 3).reverse().map((it, i, a) => (
               <span key={it.film?.id ?? it.book?.id} className="th" style={{ '--r': [-8, 4, -2][a.length - 1 - i] + 'deg', '--i': a.length - 1 - i } as CSSProperties}><ListArt it={it} w={34} /></span>

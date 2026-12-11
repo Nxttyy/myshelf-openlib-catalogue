@@ -1118,10 +1118,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pick Deck */
+        /**
+         * Pick Deck
+         * @description Guests get the deck too (a new account's cold deck). Their swipes stay
+         *     in the browser until they sign in, then come through /claim.
+         */
         get: operations["pick_deck_picks__kind__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/picks/{kind}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Picks
+         * @description Swipes made before signing in: saves, passes and "already seen".
+         */
+        post: operations["claim_picks_picks__kind__claim_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1477,6 +1501,18 @@ export interface components {
              */
             on_shelf: boolean;
         };
+        /** ClaimIn */
+        ClaimIn: {
+            /** Swipes */
+            swipes: components["schemas"]["GuestSwipe"][];
+        };
+        /** ClaimRead */
+        ClaimRead: {
+            /** Saved */
+            saved: number;
+            /** Seen */
+            seen: number;
+        };
         /** CompanionCreate */
         CompanionCreate: {
             /** Name */
@@ -1803,6 +1839,29 @@ export interface components {
         FilmVideos: {
             /** Videos */
             videos: components["schemas"]["FilmVideo"][];
+        };
+        /**
+         * GuestSwipe
+         * @description One swipe made before signing in, kept in the browser till now.
+         */
+        GuestSwipe: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Dir
+             * @enum {string}
+             */
+            dir: "left" | "right" | "up";
+            /** Slot */
+            slot?: string | null;
+            /**
+             * Far
+             * @default false
+             */
+            far: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4175,6 +4234,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PicksRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_picks_picks__kind__claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "books" | "films";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimRead"];
                 };
             };
             /** @description Validation Error */

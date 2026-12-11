@@ -174,14 +174,45 @@ async def unmark_seen(session: AsyncSession, user: User, kind: Kind, item_id: UU
         await session.commit()
 
 
+async def claim(session: AsyncSession, user: User, kind: Kind, swipes) -> tuple[int, int]:
+    """Swipes made as a guest, replayed in order once they've signed in, as
+    if they'd been made signed in. Items gone from the catalogue are skipped.
+    Returns (saved, seen)."""
+    Item = Book if kind == "books" else Film
+    ids = {s.id for s in swipes}
+    known = set((await session.exec(select(Item.id).where(Item.id.in_(ids)))).all()) if ids else set()
+    saved = seen = 0
+    for s in swipes:
+        if s.id not in known:
+            continue
+        await session.refresh(user)  # each move commits, which expires it
+        if s.dir == "right":
+            await lists.add(session, kind, user.id, s.id)
+            if s.slot in ("new", "wild"):
+                await session.refresh(user)
+                await set_loved(session, user, kind, s.id, s.slot)
+            saved += 1
+        elif s.dir == "left":
+            await set_passed(session, user, kind, s.id, True, s.far)
+        elif s.dir == "up":
+            entry = await lists.entry_for(session, kind, user.id, s.id)
+            if entry is not None and entry.listed is None:
+                continue  # already in their library: keep its status
+            await mark_seen(session, user, kind, s.id)
+            seen += 1
+    return saved, seen
+
+
 def _core(kind: Kind, it) -> list[str]:
     """The tags taste is learned on: films' genres, decade and "world"; books'
     genres (or, without any, their first few subjects)."""
     return film_tags(it) if kind == "films" else (list(it.genres or []) or book_tags(it)[:5])
 
 
-async def deck(session: AsyncSession, user: User, kind: Kind) -> list[dict]:
-    """The pool: [{"item", "tags", "shelf", "slot", "new_tag", "trailer"}]."""
+async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dict]:
+    """The pool: [{"item", "tags", "shelf", "slot", "new_tag", "trailer"}].
+    With no user (a guest), the cold deck a new account gets: nothing to
+    go on and nothing to leave out."""
     films = kind == "films"
     Item, Entry, fk, makers_of = (Film, UserFilm, UserFilm.film_id, film_makers) if films else (Book, UserBook, UserBook.book_id, book_makers)
 
@@ -189,14 +220,14 @@ async def deck(session: AsyncSession, user: User, kind: Kind) -> list[dict]:
     mine = (await session.exec(
         select(Item, Entry.status, Entry.created_at).join(Entry, fk == Item.id)
         .where(Entry.user_id == user.id, owned(Entry))
-    )).all()
+    )).all() if user else []
     wants = (await session.exec(
         select(Item, Entry.listed_at).join(Entry, fk == Item.id)
         .where(Entry.user_id == user.id, Entry.listed == WANT)
         .order_by(Entry.listed_at.desc().nulls_last())
-    )).all()
-    passes = {e[0]: e for e in _entries(user, "passed", kind)}
-    loved = {e[0]: e[2] for e in _entries(user, "loved", kind)}
+    )).all() if user else []
+    passes = {e[0]: e for e in _entries(user, "passed", kind)} if user else {}
+    loved = {e[0]: e[2] for e in _entries(user, "loved", kind)} if user else {}
     passed_items = (await session.exec(select(Item).where(Item.id.in_([UUID(i) for i in passes])))).all() if passes else []
 
     taste = Taste()
@@ -224,7 +255,9 @@ async def deck(session: AsyncSession, user: User, kind: Kind) -> list[dict]:
 
     # ── Candidates ──
     near, spelling, share = await pick_model.neighbours(session, kind, film_tags_of)
-    q = select(Item).where(Item.id.not_in(select(fk).where(Entry.user_id == user.id)))
+    q = select(Item)
+    if user:
+        q = q.where(Item.id.not_in(select(fk).where(Entry.user_id == user.id)))
     if passes:
         q = q.where(Item.id.not_in([UUID(i) for i in passes]))
     if films:

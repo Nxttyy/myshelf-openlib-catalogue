@@ -9,14 +9,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.auth import require_user
+from app.auth import get_current_user, require_user
 from app.db import SessionDep
 from app.models.book import Book
 from app.models.film import Film
 from app.models.user import User
 from app.schemas.book import BookRead
 from app.schemas.film import FilmRead
-from app.schemas.picks import PickCard, PicksRead
+from app.schemas.picks import ClaimIn, ClaimRead, PickCard, PicksRead
 from app.services import picks
 
 router = APIRouter(prefix="/picks", tags=["Picks"])
@@ -25,7 +25,9 @@ Kind = Literal["books", "films"]
 
 
 @router.get("/{kind}", response_model=PicksRead)
-async def pick_deck(kind: Kind, session: SessionDep, me: User = Depends(require_user)):
+async def pick_deck(kind: Kind, session: SessionDep, me: User | None = Depends(get_current_user)):
+    """Guests get the deck too (a new account's cold deck). Their swipes stay
+    in the browser until they sign in, then come through /claim."""
     cards = await picks.deck(session, me, kind)
     return PicksRead(cards=[
         PickCard(
@@ -35,6 +37,13 @@ async def pick_deck(kind: Kind, session: SessionDep, me: User = Depends(require_
         )
         for c in cards
     ])
+
+
+@router.post("/{kind}/claim", response_model=ClaimRead)
+async def claim_picks(kind: Kind, body: ClaimIn, session: SessionDep, me: User = Depends(require_user)):
+    """Swipes made before signing in: saves, passes and "already seen"."""
+    saved, seen = await picks.claim(session, me, kind, body.swipes)
+    return ClaimRead(saved=saved, seen=seen)
 
 
 async def _exists(session: SessionDep, kind: Kind, item_id: UUID) -> None:
