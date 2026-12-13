@@ -122,7 +122,7 @@ export default function ListSheet() {
 export function ListGrid({ kind }: { kind: ListKind }) {
   const { data } = useLists()
   const remove = useRemoveFromList()
-  const openList = useOpenList()
+  const { open: openRecord } = useOverlay(kind)
   const explore = useGoExplore()
   const items = itemsOf(data, kind)
   const name = LIST_NAME[kind]
@@ -138,7 +138,7 @@ export function ListGrid({ kind }: { kind: ListKind }) {
         const v = view(it)
         return (
           <div className="d-cell pk-cell" key={itemId(it)} role="button" tabIndex={0} aria-label={v.title}
-            onClick={() => openList(kind)} onKeyDown={(e) => { if (e.key === 'Enter') openList(kind) }}>
+            onClick={() => openRecord(itemId(it))} onKeyDown={(e) => { if (e.key === 'Enter') openRecord(itemId(it)) }}>
             <button className="d-pin on" title={it.own ? 'Remove bookmark: back to your shelf' : 'Remove from ' + name.toLowerCase()}
               aria-label={`Remove ${v.title} from ${name.toLowerCase()}`}
               onClick={(e) => { e.stopPropagation(); remove.mutate({ kind, id: itemId(it) }); buzz(8) }}>
