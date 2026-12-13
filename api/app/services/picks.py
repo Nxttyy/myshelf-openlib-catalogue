@@ -48,7 +48,8 @@ from app.services.pick_model import Taste, fade, ordinal
 
 Kind = Literal["books", "films"]
 
-POOL = 40  # cards per deck
+POOL = 40  # cards per deck (a batch: the deck asks for more as it runs low)
+GUEST_MAX = 80  # cards a guest is dealt in one visit, across batches, before only signing in gets more
 SHARES = {"taste": 0.60, "new": 0.25, "wild": 0.15}
 SHARES_NARROW = {"taste": 0.45, "new": 0.35, "wild": 0.20}  # their saves sit in one or two genres
 SHARES_COLD = {"taste": 0.50, "new": 0.15, "wild": 0.35}  # nothing to go on yet
@@ -209,10 +210,16 @@ def _core(kind: Kind, it) -> list[str]:
     return film_tags(it) if kind == "films" else (list(it.genres or []) or book_tags(it)[:5])
 
 
-async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dict]:
+async def deck(session: AsyncSession, user: User | None, kind: Kind, exclude: list[UUID] | None = None) -> list[dict]:
     """The pool: [{"item", "tags", "shelf", "slot", "new_tag", "trailer"}].
     With no user (a guest), the cold deck a new account gets: nothing to
-    go on and nothing to leave out."""
+    go on and nothing to leave out. `exclude`: cards the deck already holds
+    (it asks for the next batch as it runs low), skips included, since those
+    aren't kept anywhere else. A guest gets GUEST_MAX cards in all."""
+    exclude = exclude or []
+    size = POOL if user else max(0, min(POOL, GUEST_MAX - len(exclude)))
+    if not size:
+        return []
     films = kind == "films"
     Item, Entry, fk, makers_of = (Film, UserFilm, UserFilm.film_id, film_makers) if films else (Book, UserBook, UserBook.book_id, book_makers)
 
@@ -260,6 +267,8 @@ async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dic
         q = q.where(Item.id.not_in(select(fk).where(Entry.user_id == user.id)))
     if passes:
         q = q.where(Item.id.not_in([UUID(i) for i in passes]))
+    if exclude:
+        q = q.where(Item.id.not_in(exclude))
     if films:
         q = q.where(Film.type == "movie", Film.poster_url.is_not(None))
         popular = Film.imdb_votes.desc().nulls_last()
@@ -340,8 +349,8 @@ async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dic
         ds = [t for t in tags if _DECADE.match(t)]
         if strict and (
             any(makers[m] >= MAX_PER_MAKER for m in makers_of(it))
-            or any(genres[g] >= POOL * max(MAX_GENRE_SHARE, 1.2 * share.get(g, 0)) for g in gs)
-            or any(decades[d] >= POOL * MAX_DECADE_SHARE for d in ds)
+            or any(genres[g] >= size * max(MAX_GENRE_SHARE, 1.2 * share.get(g, 0)) for g in gs)
+            or any(decades[d] >= size * MAX_DECADE_SHARE for d in ds)
         ):
             return False
         ids.add(it.id)
@@ -362,7 +371,7 @@ async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dic
         "new": new_ranked,
         "wild": [(it, None) for it in wild_ranked],
     }
-    quota = {slot: round(POOL * shares[slot]) for slot in queues}
+    quota = {slot: round(size * shares[slot]) for slot in queues}
     got = Counter()
     # Each kind to its share, under the caps; then, short of cards (a small
     # catalogue), each kind to its share without them; then anything left.
@@ -374,7 +383,7 @@ async def deck(session: AsyncSession, user: User | None, kind: Kind) -> list[dic
                 got[slot] += take(it, slot, tag, strict)
     for slot, queue in queues.items():
         for it, tag in queue:
-            if len(picked) >= POOL:
+            if len(picked) >= size:
                 break
             take(it, slot, tag, False)
     # The best fit first: the deck opens on it.

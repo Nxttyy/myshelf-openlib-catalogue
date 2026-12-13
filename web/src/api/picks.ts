@@ -1,7 +1,8 @@
 /* The swipe deck's pool and its two own swipes (api/app/routers/picks.py).
-   Right swipes are list saves (api/lists.ts). The pool is fetched once per
-   visit and never refetched behind the deck's back: the deck orders it as
-   you swipe, so a refresh mid-deck would reshuffle what's under your thumb. */
+   Right swipes are list saves (api/lists.ts). The first batch is fetched once
+   per visit and never refetched behind the deck's back: the deck orders it as
+   you swipe, so a refresh mid-deck would reshuffle what's under your thumb.
+   Later batches (morePicks) are only ever added to the end of it. */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -20,6 +21,11 @@ export function usePicks(kind: ListKind, enabled: boolean) {
     enabled, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   })
 }
+
+/** The next batch, as the deck runs low: none of `exclude` (every card it
+    holds). Empty when the catalogue has nothing left for them. */
+export const morePicks = (kind: ListKind, exclude: string[]) =>
+  api.post<PicksRead>(`/picks/${path(kind)}/next`, { exclude })
 
 type Args = { kind: ListKind; id: string; on: boolean }
 

@@ -6,10 +6,15 @@
    deck. Tap turns the card over. The pool comes from our own catalogue (api/app/services/
    picks.py); the ordering below runs here, on its tags, as in the design.
 
+   The deck doesn't end: as it runs low it asks for the next batch (morePicks),
+   leaving out every card it already holds. When the catalogue has nothing
+   new left, the cards they skipped come back once; after those, the end card.
+
    Guests get the deck too. Their moves wait in the browser (lib/guestPicks.ts)
    and a sign-in card comes up after their first save (can be put away) and
-   again after HARD_AT moves (can't); once they sign in, the moves are saved
-   to their account (useClaimGuestPicks) before the deck is dealt again.
+   again after HARD_AT decisions, skips not counted (can't); the server stops
+   dealing to a guest after GUEST_MAX cards. Once they sign in, the moves are
+   saved to their account (useClaimGuestPicks) before the deck is dealt again.
 
    Left out of the design: the "save right swipes?" prompt and the ask bar
    (right swipes always save, as the design's own default says), and card-
@@ -18,7 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useMe } from '../api/me'
-import { useClaimGuestPicks, useLove, usePass, usePicks, useSeen } from '../api/picks'
+import { morePicks, useClaimGuestPicks, useLove, usePass, usePicks, useSeen } from '../api/picks'
 import { itemsOf, LIST_NAME, useLists, useRemoveFromList, useSaveToList, type ListKind } from '../api/lists'
 import type { Book, Film, ListItem, PickCard } from '../api/types'
 import { guestPicks, useGuestPicks } from '../lib/guestPicks'
@@ -223,7 +228,7 @@ function Coach({ kind, onDone }: { kind: ListKind; onDone: () => void }) {
 export default function PickDeck({ kind }: { kind: ListKind }) {
   const { data: me, isPending: meLoading } = useMe()
   const claiming = useClaimGuestPicks(!!me)
-  const { data, isPending, isError, refetch, isFetching, dataUpdatedAt } = usePicks(kind, !meLoading && !claiming)
+  const { data, isPending, isError, dataUpdatedAt } = usePicks(kind, !meLoading && !claiming)
   const pool = useMemo(() => (data?.cards ?? []).map(toCard), [data])
   if (meLoading) return null
   if (isPending || isError) {
@@ -234,14 +239,15 @@ export default function PickDeck({ kind }: { kind: ListKind }) {
       </div>
     )
   }
-  return <Deck key={dataUpdatedAt} kind={kind} guest={!me} pool={pool} restart={() => refetch()} restarting={isFetching} />
+  return <Deck key={dataUpdatedAt} kind={kind} guest={!me} first={pool} />
 }
 
 type Hist = { card: Card; dir: Dir; added: boolean; loved: boolean; why: Why; far: boolean }
 // far: the current card was dealt after a left swipe, as far from the last one
 type St = { cur: Card | null; seen: string[]; hist: Hist[]; why: Why; far: boolean }
 const TH = 96
-const HARD_AT = 12 // guest moves, both decks, before the sign-in card stays
+const HARD_AT = 25 // guest decisions (skips don't count), both decks, before the sign-in card stays
+const LOW = 10 // unseen cards left when the deck asks for the next batch
 
 /** The sign-in card over a guest's deck. `onClose`: it can be put away. */
 function Gate({ kind, saved, onClose }: { kind: ListKind; saved: ListItem[]; onClose?: () => void }) {
@@ -263,13 +269,19 @@ function Gate({ kind, saved, onClose }: { kind: ListKind; saved: ListItem[]; onC
   )
 }
 
-function Deck({ kind, guest, pool, restart, restarting }: { kind: ListKind; guest: boolean; pool: Card[]; restart: () => void; restarting: boolean }) {
+function Deck({ kind, guest, first }: { kind: ListKind; guest: boolean; first: Card[] }) {
   const toast = useToast()
   const lists = useLists()
   const save = useSaveToList(), unsave = useRemoveFromList()
   const pass = usePass(), seenM = useSeen(), love = useLove()
   const openList = useOpenList()
-  const [st, setSt] = useState<St>(() => ({ cur: pool[0] ?? null, seen: pool[0] ? [pool[0].id] : [], hist: [], why: null, far: false }))
+  const [pool, setPool] = useState(first)
+  const [st, setSt] = useState<St>(() => ({ cur: first[0] ?? null, seen: first[0] ? [first[0].id] : [], hist: [], why: null, far: false }))
+  // more: new cards; again: nothing new left, so the skipped ones once more; done: nothing at all
+  const [phase, setPhase] = useState<'more' | 'again' | 'done'>('more')
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const skipped = useRef<Set<string> | null>(null) // skipped before the "again" phase, not yet dealt back
   const nextR = useMemo(() => pickNext(st.cur, 'right', st.seen, pool), [st, pool])
   const nextL = useMemo(() => pickNext(st.cur, 'left', st.seen, pool), [st, pool])
   const [drag, setDrag] = useState<{ dx: number; dy: number; top: boolean } | null>(null)
@@ -297,6 +309,37 @@ function Deck({ kind, guest, pool, restart, restarting }: { kind: ListKind; gues
     const r = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setBack(null)) })
     return () => { cancelAnimationFrame(r); cancelAnimationFrame(r2) }
   }, [back])
+
+  // The next batch, when few unseen cards are left. In "again", the skipped
+  // cards come back: only once the new ones are all gone.
+  const left = pool.length - st.seen.length
+  useEffect(() => {
+    if (loading || failed || phase === 'done' || left >= LOW || gate === 'hard') return
+    if (phase === 'again' && st.cur) return
+    if (phase === 'again') {
+      skipped.current ??= new Set(st.hist.filter((h) => h.dir === 'down').map((h) => h.card.id))
+      if (!skipped.current.size) { setPhase('done'); return }
+    }
+    const back = skipped.current
+    const exclude = pool.map((c) => c.id).filter((id) => !back?.has(id))
+    setLoading(true)
+    morePicks(kind, exclude).then((r) => {
+      const cards = r.cards.map(toCard)
+      if (!cards.length) { setPhase(phase === 'more' && !guest ? 'again' : 'done'); return } // a guest's cards are only left out by what the deck holds: no going round again
+      cards.forEach((c) => back?.delete(c.id))
+      const have = new Set(pool.map((c) => c.id))
+      const next = [...pool, ...cards.filter((c) => !have.has(c.id))]
+      const ids = new Set(cards.map((c) => c.id))
+      setPool(next)
+      setSt((s) => {
+        const seen = s.seen.filter((id) => !ids.has(id) || id === s.cur?.id) // skipped ones can be dealt again
+        if (s.cur) return { ...s, seen }
+        const h = s.hist[s.hist.length - 1]
+        const nx = pickNext(h?.card ?? null, h?.dir ?? 'right', seen, next)
+        return { ...s, cur: nx, seen: nx ? [...seen, nx.id] : seen, why: h && nx ? whyOf(h.card, nx, h.dir) : null }
+      })
+    }, () => setFailed(true)).finally(() => setLoading(false))
+  }, [left, loading, failed, phase, gate, !!st.cur])
 
   const mine: ListItem[] = guest
     ? gp[kind].filter((m) => m.dir === 'right').reverse()
@@ -439,13 +482,18 @@ function Deck({ kind, guest, pool, restart, restarting }: { kind: ListKind; gues
             </div>
             {coach && !gate && <Coach kind={kind} onDone={endCoach} />}
             {gate && <Gate kind={kind} saved={mine} onClose={gate === 'soft' ? () => setGate(null) : undefined} />}
-          </> : guest ? <Gate kind={kind} saved={mine} /> : (
+          </> : !failed && phase !== 'done' && !(guest && gate === 'hard') ? (
+            <div className="pk-card pk-deep"><CardBack /></div>
+          ) : guest ? <Gate kind={kind} saved={mine} /> : (
             <div className="pk-card pk-end">
               <Logo size={26} />
-              <h3>That's the whole deck.</h3>
-              <p>{mine.length ? mine.length + ' saved to your ' + kn + '.' : 'Nothing saved yet.'}</p>
+              <h3>{failed ? "Couldn't deal more cards." : "You've seen everything we have."}</h3>
+              <p>
+                {mine.length ? mine.length + ' saved to your ' + kn + '. ' : ''}
+                {failed ? 'Check your connection and try again.' : kind === 'film' ? 'New films come in every day.' : 'New books come in every day.'}
+              </p>
               <div className="r">
-                {pool.length > 0 && <button className="f-btn f-btn--ink" onClick={restart} disabled={restarting}>Start again</button>}
+                {failed && <button className="f-btn f-btn--ink" onClick={() => setFailed(false)}>Try again</button>}
                 {mine.length > 0 && <button className="f-btn f-btn--ghost" onClick={() => openList(kind)}>Open {kn}</button>}
               </div>
             </div>

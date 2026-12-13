@@ -50,8 +50,8 @@ export const guestPicks = {
   /** The moves worth keeping: skips aren't. */
   kept: (kind: ListKind) => state[kind].filter((m) => m.dir !== 'down'),
   clear(kind: ListKind) { set({ ...state, [kind]: [] }) },
-  /** Every move, both decks: the hard prompt comes after so many. */
-  count: () => state.film.length + state.book.length,
+  /** Decisions (not skips), both decks: the hard prompt comes after so many. */
+  count: () => [...state.film, ...state.book].filter((m) => m.dir !== 'down').length,
   pending: (kind: ListKind) => state[kind].some((m) => m.dir !== 'down'),
 }
 

@@ -16,7 +16,7 @@ from app.models.film import Film
 from app.models.user import User
 from app.schemas.book import BookRead
 from app.schemas.film import FilmRead
-from app.schemas.picks import ClaimIn, ClaimRead, PickCard, PicksRead
+from app.schemas.picks import ClaimIn, ClaimRead, NextIn, PickCard, PicksRead
 from app.services import picks
 
 router = APIRouter(prefix="/picks", tags=["Picks"])
@@ -24,11 +24,7 @@ router = APIRouter(prefix="/picks", tags=["Picks"])
 Kind = Literal["books", "films"]
 
 
-@router.get("/{kind}", response_model=PicksRead)
-async def pick_deck(kind: Kind, session: SessionDep, me: User | None = Depends(get_current_user)):
-    """Guests get the deck too (a new account's cold deck). Their swipes stay
-    in the browser until they sign in, then come through /claim."""
-    cards = await picks.deck(session, me, kind)
+def _read(kind: Kind, cards: list[dict]) -> PicksRead:
     return PicksRead(cards=[
         PickCard(
             film=FilmRead.model_validate(c["item"]) if kind == "films" else None,
@@ -37,6 +33,20 @@ async def pick_deck(kind: Kind, session: SessionDep, me: User | None = Depends(g
         )
         for c in cards
     ])
+
+
+@router.get("/{kind}", response_model=PicksRead)
+async def pick_deck(kind: Kind, session: SessionDep, me: User | None = Depends(get_current_user)):
+    """Guests get the deck too (a new account's cold deck). Their swipes stay
+    in the browser until they sign in, then come through /claim."""
+    return _read(kind, await picks.deck(session, me, kind))
+
+
+@router.post("/{kind}/next", response_model=PicksRead)
+async def pick_more(kind: Kind, body: NextIn, session: SessionDep, me: User | None = Depends(get_current_user)):
+    """The next batch, as the deck runs low: none of the cards it already
+    holds. Empty when there's nothing left (or a guest has had their share)."""
+    return _read(kind, await picks.deck(session, me, kind, body.exclude))
 
 
 @router.post("/{kind}/claim", response_model=ClaimRead)

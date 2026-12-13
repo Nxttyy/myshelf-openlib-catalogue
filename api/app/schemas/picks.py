@@ -29,6 +29,11 @@ class PicksRead(BaseModel):
     cards: list[PickCard]  # likeliest first
 
 
+class NextIn(BaseModel):
+    # Every card the deck holds: dealt, skipped and still to come.
+    exclude: list[UUID] = Field(default=[], max_length=5000)
+
+
 class GuestSwipe(BaseModel):
     """One swipe made before signing in, kept in the browser till now."""
     id: UUID
