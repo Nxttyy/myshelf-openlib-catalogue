@@ -5,7 +5,7 @@
    its count. Anything on a list is off the shelf until it comes back. */
 
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   itemId, itemsOf, LIST_NAME, useListed, useLists, useRemoveFromList, useSaveToList, useShelveFromList, type ListKind,
 } from '../api/lists'
@@ -43,6 +43,22 @@ export function useOpenList() {
   return (kind: ListKind) => open(kind)
 }
 
+/** After "Watched" / "Got it" the record scrolls to your entry (the log,
+    once it shows), so you can write it up right away. Asked for through the
+    history state (from the list sheet) or by calling focus() (in the drawer).
+    Put the ref just before the entry editor; `ready` once it's there. */
+export function useFocusEntry(ready: boolean) {
+  const location = useLocation()
+  const [want, setWant] = useState(() => (location.state as { focus?: string } | null)?.focus === 'entry')
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!want || !ready || !ref.current) return
+    ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setWant(false)
+  }, [want, ready])
+  return { ref, focus: () => setWant(true) }
+}
+
 /** Back to Explore on the matching shelf: where saving starts. */
 function useGoExplore() {
   const navigate = useNavigate()
@@ -62,10 +78,18 @@ export default function ListSheet() {
   useOverlayBehaviour(close)
   const items = itemsOf(data, kind)
 
+  const [, setParams] = useSearchParams()
+  const location = useLocation()
+
+  // Into the library, then straight to its record to log it. The record
+  // takes the sheet's place in history, so Back goes where the sheet would.
   function done(it: ListItem) {
-    const v = view(it)
-    shelve.mutate({ kind, id: itemId(it) }, {
-      onSuccess: () => { if (!it.own) toast(kind === 'film' ? `${v.title} marked watched.` : `${v.title} added to your shelf.`) },
+    const id = itemId(it)
+    const inApp = (location.state as { overlay?: string } | null)?.overlay === 'list'
+    shelve.mutate({ kind, id }, {
+      onSuccess: () => setParams((p) => { p.delete('list'); p.set(kind, id); return p }, {
+        replace: true, preventScrollReset: true, state: { ...(inApp ? { overlay: kind } : {}), focus: 'entry' },
+      }),
       onError: () => toast("Couldn't change that. Try again.", 'err'),
     })
   }
@@ -100,7 +124,7 @@ export default function ListSheet() {
                   <div className="pk-row" key={itemId(it)}>
                     <span className="th"><ListArt it={it} w={46} /></span>
                     <span className="t"><b>{v.title}</b><i>{[v.by, v.year, v.meta].filter(Boolean).join(' · ')}</i></span>
-                    <button className="f-btn f-btn--ghost done" onClick={() => done(it)}>
+                    <button className="f-btn f-btn--ghost done" disabled={shelve.isPending} onClick={() => done(it)}>
                       <Icon name="check" size={14} sw={2} /> {kind === 'film' ? 'Watched' : 'Got it'}
                     </button>
                     <button className="x" onClick={() => remove.mutate({ kind, id: itemId(it) })} aria-label={it.own ? 'Back to your shelf' : 'Remove'}>

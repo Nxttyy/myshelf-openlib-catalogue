@@ -8,6 +8,7 @@
 
 import { useState } from 'react'
 import { Link, useLocation, useMatch, useSearchParams } from 'react-router'
+import { useListed, useShelveFromList } from '../api/lists'
 import { useMe } from '../api/me'
 import { useAddToShelf, useBookEntry, usePublicProfile } from '../api/queries'
 import { useRemoveShelfEntry, useUpdateShelfEntry } from '../api/shelf'
@@ -28,7 +29,7 @@ import { Icon } from './Icon'
 import { DetailHero } from './DetailHero'
 import { Drawer } from './Overlay'
 import { RecordTags } from './RecordTags'
-import { ListToggle } from './Lists'
+import { ListToggle, useFocusEntry } from './Lists'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 
 export function BookOverlay() {
@@ -74,6 +75,7 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
   // The badge follows the status select live, as in the design.
   const [draftStatus, setDraftStatus] = useState(mine?.status)
   const [pop, setPop] = useState(false)
+  const { ref: entryRef, focus: focusEntry } = useFocusEntry(!!mine)
   const authors = b.authors?.map((a) => a.name).join(', ') || 'Unknown'
   const cover = coverFromBook(b)
   const meta: [string, string][] = [
@@ -82,7 +84,7 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
     ['Publisher', b.publishers?.map((p) => p.name).join(', ') || notSet],
     ['ISBN', b.isbns?.[0] || notSet],
   ]
-  const status = (mine ? draftStatus : theirs?.entry.status) as ReadingStatus | undefined
+  const status = (mine ? draftStatus ?? mine.status : theirs?.entry.status) as ReadingStatus | undefined
   const badge = status ? <StatusBadge status={status} animate={pop} /> : entry.on_shelf ? <OnShelfBadge /> : null
   const link = useShareLink('book', b.id, theirs?.handle ?? null, mine)
   const title = shareTitle(b.title, b.authors?.[0]?.name)
@@ -148,9 +150,10 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
         </div>
       )}
 
+      <div ref={entryRef} style={{ scrollMarginTop: 16 }} />
       {mine
         ? <ShelfEditor key={mine.id} mine={mine} title={b.title} sharePhoto={myPhotos} linkTitle={title} onStatus={(s) => { setDraftStatus(s); setPop(true); setTimeout(() => setPop(false), 400) }} onSaved={onClose} />
-        : <ShelfAction entry={entry} />}
+        : <ShelfAction entry={entry} onShelved={focusEntry} />}
     </>
   )
 }
@@ -225,9 +228,11 @@ function EditDetailsLink({ bookId }: { bookId: string }) {
 }
 
 /** The current drawer's "add to shelf" control, which the design leaves out. */
-function ShelfAction({ entry }: { entry: BookEntryRead }) {
+function ShelfAction({ entry, onShelved }: { entry: BookEntryRead; onShelved: () => void }) {
   const { data: me } = useMe()
   const add = useAddToShelf()
+  const listed = useListed('book', entry.book.id)
+  const shelve = useShelveFromList()
   const toast = useToast()
   const location = useLocation()
 
@@ -241,6 +246,19 @@ function ShelfAction({ entry }: { entry: BookEntryRead }) {
   if (!me) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Link to={`/login?next=${next}`} className="f-btn f-btn--ink f-btn--block"><Icon name="lock" size={15} /> Sign in to add it to your shelf</Link>
+  }
+  // On your wishlist: "Got it" moves it into the library and the record
+  // turns into your entry. (Kept while it saves: the list drops it first.)
+  if ((listed && !listed.own) || shelve.isPending || shelve.isSuccess) {
+    return (
+      <button className="f-btn f-btn--amber f-btn--block" disabled={shelve.isPending}
+        onClick={() => shelve.mutate({ kind: 'book', id: entry.book.id }, {
+          onSuccess: onShelved,
+          onError: () => toast("Couldn't change that. Try again.", 'err'),
+        })}>
+        <Icon name="check" size={18} sw={2} /> {shelve.isPending ? 'Saving…' : 'Got it'}
+      </button>
+    )
   }
   return (
     <button className="f-btn f-btn--amber f-btn--block" disabled={add.isPending}

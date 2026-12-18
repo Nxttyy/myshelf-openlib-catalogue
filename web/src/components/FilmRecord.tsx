@@ -10,6 +10,7 @@
 
 import { useState } from 'react'
 import { Link, useLocation, useMatch } from 'react-router'
+import { useListed, useShelveFromList } from '../api/lists'
 import { useAddFilmToShelf, useFilmEntry, usePublicFilms, useRemoveFilmEntry, useUpdateFilmEntry } from '../api/films'
 import { useMe } from '../api/me'
 import type { Film, FilmEntryRead, FilmShelfEntry } from '../api/types'
@@ -31,7 +32,7 @@ import { ShareButton } from './Share'
 import { RecordTags } from './RecordTags'
 import { StatusBadge, type ReadingStatus } from './StatusBadge'
 import { TrailerBanner } from './Trailer'
-import { ListToggle } from './Lists'
+import { ListToggle, useFocusEntry } from './Lists'
 
 export function FilmOverlay() {
   const { value: id, close } = useOverlay('film')
@@ -82,6 +83,7 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
   const mine = entry.shelf
   const [draftStatus, setDraftStatus] = useState(mine?.status)
   const [pop, setPop] = useState(false)
+  const { ref: entryRef, focus: focusEntry } = useFocusEntry(!!mine)
   const scores = SCORES.flatMap(([source, label, suffix]) => {
     const r = f.ratings.find((x) => x.source === source)
     return r ? [{ label, value: suffix ? r.value.replace(suffix, '') : r.value, suffix }] : []
@@ -90,7 +92,7 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
     ['Director', f.director], ['Writer', f.writer], ['Released', released(f)], ['Runtime', f.runtime_min ? runtime(f) : null],
     ['Language', f.language], ['Country', f.country], ['Rated', f.rated], ['IMDb ID', f.imdb_id],
   ] as [string, string | null | undefined][]).filter((m): m is [string, string] => !!m[1])
-  const status = (mine ? draftStatus : theirs?.entry.status) as ReadingStatus | undefined
+  const status = (mine ? draftStatus ?? mine.status : theirs?.entry.status) as ReadingStatus | undefined
   const badge = status ? <StatusBadge status={status} animate={pop} film /> : entry.on_shelf ? <OnShelfBadge /> : null
   const link = useShareLink('film', f.id, theirs?.handle ?? null, mine)
   const title = shareTitle(f.title, f.director || f.writer?.split(',')[0], f.year)
@@ -163,9 +165,10 @@ function RecordBody({ entry, theirs, onClose }: BodyProps) {
 
       {!entry.on_shelf && <div style={{ marginBottom: 14 }}><FilmAsk imdbId={f.imdb_id} /></div>}
 
+      <div ref={entryRef} style={{ scrollMarginTop: 16 }} />
       {mine
         ? <ShelfEditor key={mine.id} mine={mine} title={f.title} sharePhoto={myPhotos} linkTitle={title} onStatus={(s) => { setDraftStatus(s); setPop(true); setTimeout(() => setPop(false), 400) }} onSaved={onClose} />
-        : <ShelfAction entry={entry} />}
+        : <ShelfAction entry={entry} onShelved={focusEntry} />}
     </>
   )
 }
@@ -223,9 +226,11 @@ function ShelfEditor({ mine, title, sharePhoto, linkTitle, onStatus, onSaved }: 
   )
 }
 
-function ShelfAction({ entry }: { entry: FilmEntryRead }) {
+function ShelfAction({ entry, onShelved }: { entry: FilmEntryRead; onShelved: () => void }) {
   const { data: me } = useMe()
   const add = useAddFilmToShelf()
+  const listed = useListed('film', entry.film.id)
+  const shelve = useShelveFromList()
   const toast = useToast()
   const location = useLocation()
 
@@ -239,6 +244,24 @@ function ShelfAction({ entry }: { entry: FilmEntryRead }) {
   if (!me) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Link to={`/login?next=${next}`} className="f-btn f-btn--ink f-btn--block"><Icon name="lock" size={15} /> Sign in to add it to your shelf</Link>
+  }
+  // On your watchlist: watching it is how it gets into the library, so that's
+  // the main move, and the record turns into your entry with the log open.
+  // (Kept while it saves: the list drops it before the entry arrives.)
+  if ((listed && !listed.own) || shelve.isPending || shelve.isSuccess) {
+    const onError = () => toast("Couldn't change that. Try again.", 'err')
+    return (
+      <>
+        <button className="f-btn f-btn--amber f-btn--block" disabled={shelve.isPending || add.isPending}
+          onClick={() => shelve.mutate({ kind: 'film', id: entry.film.id }, { onSuccess: onShelved, onError })}>
+          <Icon name="check" size={18} sw={2} /> {shelve.isPending ? 'Saving…' : 'Watched'}
+        </button>
+        <button className="m-inline-link" style={{ fontSize: 12.5, margin: '12px auto 0', display: 'block' }} disabled={shelve.isPending || add.isPending}
+          onClick={() => add.mutate(entry.film.id, { onSuccess: () => { toast('Added to your shelf.'); onShelved() }, onError })}>
+          Add it as not watched
+        </button>
+      </>
+    )
   }
   return (
     <button className="f-btn f-btn--amber f-btn--block" disabled={add.isPending}
